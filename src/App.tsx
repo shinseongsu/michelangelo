@@ -26,7 +26,8 @@ import {
 } from './resolve';
 import { stressDoc } from './textCheck';
 import type { RuleId, StressOptions, TextLintConfig } from './textCheck';
-import { TextCheckPanel } from './TextCheckPanel';
+import { CheckPanel } from './CheckPanel';
+import type { CheckTab } from './CheckPanel';
 import { transport } from './transport';
 import { useDesignDoc } from './useDesignDoc';
 import { tokenVariables } from './tokens';
@@ -36,6 +37,7 @@ import { benchRequested, benchRunning, lastInput, onRender, runBench } from './p
 import { isCanvasMoving } from './canvasActivity';
 import { PerfHud } from './PerfHud';
 import { listen } from '@tauri-apps/api/event';
+import { invoke } from '@tauri-apps/api/core';
 
 const TOOLS: { tool: Tool; icon: IconName; label: string }[] = [
   { tool: 'move', icon: 'move', label: '이동 (V)' },
@@ -75,8 +77,10 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   const [tool, setTool] = useState<Tool>('move');
   const [hoverId, setHoverId] = useState<string | null>(null);
   const [viewport, setViewportState] = useState<Viewport>({ x: 0, y: 0, zoom: 1 });
-  // 문구 점검: null when closed; otherwise the font and copy scale the canvas renders.
+  // 점검 panel: null when closed; otherwise the font and copy scale the canvas renders (문구 tab).
   const [textCheck, setTextCheck] = useState<StressOptions | null>(null);
+  const [checkTab, setCheckTab] = useState<CheckTab>('text');
+  const [checkAction, setCheckAction] = useState<'reveal' | 'preview' | undefined>();
   const [preview, setPreview] = useState<{ html: string; width: string; widths: { label: string; width: string }[] } | null>(null);
   const [notice, setNotice] = useState('');
   const [motion, setMotion] = useState<{ frame: DesignNode; top: DesignNode } | null>(null);
@@ -413,6 +417,20 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     };
   }, []);
   const benchStarted = useRef(false);
+  // MICHELANGELO_CHECK (or ?check= in the browser) opens the 점검 panel on a tab once, for scripted screenshots.
+  const checkStarted = useRef(false);
+  useEffect(() => {
+    if (!doc || checkStarted.current) return;
+    checkStarted.current = true;
+    const asked = isDesktop() ? invoke<string | null>('check_on_start').catch(() => null) : Promise.resolve(new URLSearchParams(location.search).get('check'));
+    void asked.then((value) => {
+      const [tab, action] = (value ?? '').split(':');
+      if (!['text', 'design', 'accessibility', 'writing'].includes(tab)) return;
+      setCheckTab(tab as CheckTab);
+      setCheckAction(action === 'reveal' || action === 'preview' ? action : undefined);
+      setTextCheck({ fontScale: 1, lengthScale: 1 });
+    });
+  }, [doc]);
   useEffect(() => {
     if (!doc || benchStarted.current) return;
     benchStarted.current = true;
@@ -456,6 +474,44 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     [doc, store, currentPage, switchPage, selectedTop],
   );
   const canvasDoc = useMemo(() => (doc && textCheck ? stressDoc(doc, textCheck) : doc), [doc, textCheck]);
+
+  /**
+   * Shows a layer a check points at: its canvas page, its breakpoint or variant, selected, and in the
+   * middle of the canvas. The layer may not be drawn yet (another page, or culled), so it looks again
+   * for a few frames, first centering its page frame.
+   */
+  const reveal = useStableCallback(({ nodeId, context: ctx, page }: { nodeId: string; context?: string | null; page?: string }) => {
+    const current = store.get();
+    const top = findPath(resolveView(current, ctx ?? null), nodeId)?.[0] ?? findPath(current.nodes, nodeId.split('::')[0])?.[0];
+    const onPage = page || (top ? canvasPages(current).find((p) => nodesOnPage(current, p.id).some((n) => n.id === top.id))?.id : undefined);
+    if (onPage && onPage !== currentPage) setPageId(onPage);
+    setContext(ctx ?? null);
+    setSelection([nodeId]);
+    const center = (id: string, tries: number, last = false) => {
+      const stage = document.querySelector<HTMLElement>('.stage');
+      const el = stage?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
+      if (!stage || !el) {
+        if (tries > 0) requestAnimationFrame(() => center(id, tries - 1, last));
+        else if (top && id !== top.id && !last) center(top.id, 0);
+        return;
+      }
+      const s = stage.getBoundingClientRect();
+      const r = el.getBoundingClientRect();
+      setViewportState((v) => {
+        const w = r.width / v.zoom;
+        const h = r.height / v.zoom;
+        // Small layers get closer, large ones fit; otherwise the zoom stays.
+        const fits = r.width > 16 && r.height > 8 && r.width < s.width * 0.8 && r.height < s.height * 0.8;
+        const zoom = fits ? v.zoom : Math.min(2, (s.width * 0.5) / Math.max(w, 1), (s.height * 0.5) / Math.max(h, 1));
+        const cx = (r.left - s.left - v.x) / v.zoom + w / 2;
+        const cy = (r.top - s.top - v.y) / v.zoom + h / 2;
+        return { zoom, x: s.width / 2 - cx * zoom, y: s.height / 2 - cy * zoom };
+      });
+      // A layer inside a frame that was culled is drawn once the frame comes into view.
+      if (id !== nodeId) requestAnimationFrame(() => requestAnimationFrame(() => center(nodeId, 2, true)));
+    };
+    requestAnimationFrame(() => center(nodeId, 3));
+  });
 
   const saveTextLint = (config: TextLintConfig) => store.commit({ ...store.get(), textLint: config } as DesignDoc);
   const setLayerRule = (id: string, rule: RuleId, value: number | undefined) => {
@@ -511,8 +567,8 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
             aria-pressed={Boolean(textCheck)}
             onClick={() => setTextCheck(textCheck ? null : { fontScale: 1, lengthScale: 1 })}
           >
-            <Icon name="text" size={14} />
-            문구 점검
+            <Icon name="check" size={14} />
+            점검
           </button>
           <button
             className="ghost"
@@ -581,12 +637,16 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
                 pickedSet={pickedSet}
                 setPickedSet={setPickedSet}
                 visible={visible}
-                cull={!textCheck && !motion}
+                cull={!(textCheck && checkTab === 'text') && !motion}
               />
             </Profiler>
           )}
           {doc && textCheck && (
-            <TextCheckPanel
+            <CheckPanel
+              tab={checkTab}
+              setTab={setCheckTab}
+              startAction={checkAction}
+              currentPage={currentPage}
               doc={doc}
               viewport={viewport}
               stress={textCheck}
@@ -596,6 +656,9 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
                 setContext(ctx);
                 setSelection([id]);
               }}
+              onReveal={reveal}
+              onApply={(next) => store.commit(next)}
+              onUndo={() => store.undo()}
               onSaveConfig={saveTextLint}
               onSetLayerRule={setLayerRule}
               onClose={() => setTextCheck(null)}

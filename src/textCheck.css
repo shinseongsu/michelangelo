@@ -4,10 +4,13 @@
   top: 12px;
   left: 12px;
   z-index: 6;
-  width: 340px;
+  width: 380px;
   max-height: calc(100% - 96px);
   overflow-y: auto;
   display: grid;
+  /* Long paths and values wrap instead of widening the panel. */
+  grid-template-columns: minmax(0, 1fr);
+  overflow-x: hidden;
   gap: 10px;
   padding: 12px;
   background: var(--panel);
@@ -124,14 +127,17 @@
 .text-check-message {
   font-size: 12px;
   line-height: 17px;
+  overflow-wrap: anywhere;
 }
 .text-check-meta {
   color: var(--muted);
   font-size: 10px;
+  overflow-wrap: anywhere;
 }
 .text-check-hint {
   color: #9fb7ff;
   font-size: 11px;
+  overflow-wrap: anywhere;
 }
 .text-check code {
   font:
@@ -215,4 +221,180 @@
 .top-actions .ghost.on {
   background: var(--panel-2);
   color: var(--accent);
+}
+
+/* 점검 tabs and the core checks (문체, 디자인, 접근성) */
+.check-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+}
+.check-actions {
+  display: flex;
+  gap: 6px;
+}
+.check-actions button {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  padding: 0 8px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+.text-check-actions.check-actions .primary,
+.check-actions .primary {
+  width: auto;
+  background: var(--accent);
+  color: #fff;
+}
+.check-actions button:disabled {
+  opacity: 0.6;
+}
+.text-check button.link {
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.check-done {
+  margin: 0;
+  color: #7ee2a8;
+}
+.check-preview,
+.check-coverage,
+.check-contrast,
+.check-large {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border-radius: 8px;
+}
+.check-preview ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+.check-preview li {
+  display: grid;
+  gap: 1px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.check-preview p,
+.check-contrast p,
+.check-large p,
+.check-candidates p {
+  margin: 0;
+}
+.check-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.check-chips button {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11px;
+}
+.check-chips button.active {
+  background: var(--accent);
+  color: #fff;
+}
+.check-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px;
+}
+.text-check-list .check-fix {
+  width: auto;
+  padding: 6px 8px;
+  align-self: start;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.check-coverage table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.check-coverage th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+}
+.check-coverage td,
+.check-coverage th {
+  padding: 2px 0;
+}
+.check-coverage small {
+  color: var(--muted);
+}
+.check-candidates {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.check-candidates b {
+  color: var(--text);
+}
+.check-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 2px 4px 0 0;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+}
+.swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #fff3;
+}
+.check-pair {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.pair-sample {
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 18px;
+  border-radius: 4px;
+  font-weight: 700;
+  box-shadow: 0 0 0 1px #fff2;
+}
+.check-large h4 {
+  margin: 0;
+}
+.check-more {
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+.text-check-sev.info {
+  background: #4a5568;
+  color: #fff;
 }

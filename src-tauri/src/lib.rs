@@ -173,6 +173,14 @@ fn perf_bench() -> bool {
     std::env::var_os("MICHELANGELO_BENCH").is_some_and(|v| !v.is_empty() && v != "0")
 }
 
+/// `MICHELANGELO_CHECK`, which opens the 점검 panel on a tab when a design loads, for scripted
+/// screenshots: `design`, `accessibility`, `writing`, or `text`, optionally with `:reveal` (go to the
+/// first finding) or `:preview` (show the automatic fixes).
+#[tauri::command]
+fn check_on_start() -> Option<String> {
+    std::env::var("MICHELANGELO_CHECK").ok().filter(|v| !v.is_empty())
+}
+
 /// Appends one line of measurements to perf.log in the app's data folder.
 #[tauri::command]
 fn perf_log(line: String) -> Result<(), String> {
@@ -255,6 +263,47 @@ fn design_save(current: State<Current>, request: tauri::ipc::Request<'_>) -> Res
         Ok(formatted) => current.get()?.sync.save(&formatted).map(|_| vec![]).map_err(|e| format!("파일을 저장할 수 없습니다: {e}")),
         Err(errors) => Ok(errors),
     }
+}
+
+/// The open project's `design/check-rules.json`, when it has one.
+fn check_rules(current: &Current) -> Option<String> {
+    let dir = current.get().ok()?.dir.clone();
+    std::fs::read_to_string(dir.join(michelangelo_core::check::RULES_FILE)).ok()
+}
+
+type CheckRequest = (serde_json::Value, Vec<michelangelo_core::check::Kind>, Option<Vec<String>>);
+
+/// What a check request asks for: the editor's document, which kinds (all when left out), and which findings to fix.
+fn check_request(request: &tauri::ipc::Request<'_>) -> Result<CheckRequest, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("점검할 디자인이 없습니다".into()) };
+    let text = std::str::from_utf8(data).map_err(|e| format!("점검 요청이 UTF-8이 아닙니다: {e}"))?;
+    let mut value = michelangelo_core::validate::parse_json(text)?;
+    let kinds = match value.get("kinds").and_then(serde_json::Value::as_array) {
+        Some(list) => list.iter().filter_map(serde_json::Value::as_str).filter_map(michelangelo_core::check::Kind::parse).collect(),
+        None => michelangelo_core::check::Kind::ALL.to_vec(),
+    };
+    let keys = value.get("keys").and_then(serde_json::Value::as_array).map(|l| l.iter().filter_map(serde_json::Value::as_str).map(String::from).collect());
+    Ok((value.get_mut("doc").map(serde_json::Value::take).unwrap_or_default(), kinds, keys))
+}
+
+/// 점검: runs the design, accessibility, and writing checks of the Rust core on the editor's document
+/// (`{"doc", "kinds"}` as the raw request body) with the project's rules file.
+#[tauri::command]
+async fn design_check(current: State<'_, Current>, request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let (doc, kinds, _) = check_request(&request)?;
+    let rules = check_rules(&current);
+    let json = with_stack(|| michelangelo_core::js::stringify(&michelangelo_core::check::run_checks(&doc, &kinds, rules.as_deref(), None, None), 0))?;
+    Ok(tauri::ipc::Response::new(json))
+}
+
+/// Applies check fixes to the editor's document (`{"doc", "kinds", "keys"?}`) and returns
+/// `{"doc", "applied"}`; the editor commits the document, so the change can be undone there.
+#[tauri::command]
+async fn design_fix(current: State<'_, Current>, request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let (doc, kinds, keys) = check_request(&request)?;
+    let rules = check_rules(&current);
+    let json = with_stack(|| michelangelo_core::js::stringify(&michelangelo_core::check::fix_doc(&doc, &kinds, rules.as_deref(), keys.as_deref()), 0))?;
+    Ok(tauri::ipc::Response::new(json))
 }
 
 /// The exported site for a document, as the preview shows it.
@@ -472,6 +521,8 @@ pub fn run() {
             design_export,
             design_export_html,
             design_export_file,
+            design_check,
+            design_fix,
             workspace_current,
             workspace_recents,
             workspace_open,
@@ -483,7 +534,8 @@ pub fn run() {
             workspace_reveal,
             workspace_save_thumbnail,
             perf_bench,
-            perf_log
+            perf_log,
+            check_on_start
         ])
         .setup(|app| {
             // A folder named in the environment opens straight away; otherwise the start screen comes first, as in PowerPoint.

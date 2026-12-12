@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import type { CheckKind, CheckReport, FixResult } from './checks';
 import type { DesignDoc } from './doc';
 
 export interface LoadResult {
@@ -25,6 +26,10 @@ interface DesignTransport {
   exportSite(doc: DesignDoc): Promise<{ path?: string }>;
   /** Asks where to save a file (Lottie JSON, video, GIF) and writes it; no path when the person cancels. */
   exportFile(name: string, data: Uint8Array, mime: string): Promise<{ path?: string; error?: string }>;
+  /** 점검: the Rust core's reports for a document, with the project's design/check-rules.json. */
+  check(doc: DesignDoc, kinds: CheckKind[]): Promise<Partial<Record<CheckKind, CheckReport>>>;
+  /** The document with check fixes applied: the named findings, or every fixable one without keys. */
+  fix(doc: DesignDoc, kinds: CheckKind[], keys?: string[]): Promise<FixResult>;
   onUpdate(handler: (payload: UpdatePayload) => void): () => void;
   onError(handler: (payload: ErrorPayload) => void): () => void;
 }
@@ -84,6 +89,16 @@ const devServer: DesignTransport = {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     return { path: name };
   },
+  async check(doc, kinds) {
+    const res = await fetch('/api/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc, kinds }) });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
+  async fix(doc, kinds, keys) {
+    const res = await fetch('/api/fix', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ doc, kinds, keys }) });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
   onUpdate: (handler) => hotListener('design:update', handler),
   onError: (handler) => hotListener('design:error', handler),
 };
@@ -140,6 +155,9 @@ const tauri: DesignTransport = {
       return { error: String(e) };
     }
   },
+  // The document goes as the raw request body, as for saving; the core answers with JSON.
+  check: (doc, kinds) => invoke('design_check', new TextEncoder().encode(JSON.stringify({ doc, kinds }))),
+  fix: (doc, kinds, keys) => invoke('design_fix', new TextEncoder().encode(JSON.stringify({ doc, kinds, keys }))),
   onUpdate: (handler) =>
     tauriListener<Parsed>('design:changed', ({ doc }) => {
       if (doc) handler({ doc });

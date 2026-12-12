@@ -81,6 +81,23 @@ export function designSync(designPath: string): Plugin {
         }
       });
 
+      // 점검 runs in the core tool with the project's rules file next to the design file.
+      for (const command of ['check', 'fix']) {
+        server.middlewares.use(`/api/${command}`, async (req, res) => {
+          let body = '';
+          for await (const chunk of req) body += chunk;
+          const rules = path.join(path.dirname(file), 'check-rules.json');
+          try {
+            const out = core(command, body, ...(existsSync(rules) ? [rules] : []));
+            res.setHeader('Content-Type', 'application/json');
+            res.end(out);
+          } catch (e) {
+            res.statusCode = 500;
+            res.end((e as Error).message);
+          }
+        });
+      }
+
       server.middlewares.use('/api/doc', async (req, res) => {
         const reply = (status: number, body: unknown) => {
           res.statusCode = status;
