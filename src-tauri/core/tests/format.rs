@@ -155,3 +155,31 @@ fn canon(v: &Value) -> Value {
         other => other.clone(),
     }
 }
+
+#[test]
+fn export_writes_grid_wrap_row_gap_and_side_padding() {
+    let html =
+        export_html(&parsed(&doc_with(json!({ "direction": "grid", "columns": 2, "rowGap": 30, "paddingTop": 5, "paddingBottom": 7 }), json!({}), None)), None);
+    assert!(html.contains("display:grid;grid-template-columns:repeat(2, minmax(0, 1fr))"));
+    assert!(html.contains("row-gap:30px;column-gap:8px;padding-top:5px;padding-right:16px;padding-bottom:7px;padding-left:16px"));
+    assert!(html.contains("width:100%;height:40px;flex-shrink:0;min-width:0px"));
+    let wrapped = export_html(&parsed(&doc_with(json!({ "direction": "row", "wrap": true }), json!({}), None)), None);
+    assert!(wrapped.contains("flex-direction:row;flex-wrap:wrap;gap:8px;padding:16px"));
+}
+
+#[test]
+fn wrong_token_values_are_rejected_with_their_path() {
+    let doc = |token: Value| json!({ "version": 2, "tokens": [token], "nodes": [] }).to_string();
+    let cases = [
+        (json!({ "id": "space", "name": "S", "kind": "number", "value": 4, "dark": true }), "tokens[0].dark: number"),
+        (json!({ "id": "brand", "name": "B", "kind": "color", "value": 5 }), "tokens[0].value: color 토큰의 값은 문자열"),
+        (json!({ "id": "my brand", "name": "B", "kind": "color", "value": "#fff" }), "tokens[0].id: 영문·숫자"),
+        (json!({ "id": "b", "name": "B", "kind": "size", "value": 4 }), "tokens[0].kind: color, number, string"),
+    ];
+    for (token, message) in cases {
+        let out = run_tool("validate", &json!({}), &doc(token), &CTX);
+        assert!(out.is_error && out.text.starts_with(message), "{}", out.text);
+    }
+    let twice = json!({ "version": 2, "theme": "sepia", "tokens": [{ "id": "a", "name": "A", "kind": "color", "value": "#000" }, { "id": "a", "name": "A", "kind": "color", "value": "#000" }], "nodes": [] });
+    assert_eq!(parse_doc(&twice.to_string()).errors, ["theme: light 또는 dark가 필요합니다", "tokens[1].id: id 중복 \"a\". 다른 id로 바꾸세요"]);
+}

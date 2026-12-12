@@ -8,9 +8,9 @@ name = "michelangelo-mcp"
 path = "src/main.rs"
 
 [dependencies]
+michelangelo-core = { path = "../core" }
 michelangelo-shared = { path = "../shared" }
 rmcp = { version = "3", features = ["server", "transport-io"] }
-rquickjs = "0.14"
 tokio = { version = "1", features = ["macros", "rt", "io-std"] }
 serde_json = "1"
 anyhow = "1"

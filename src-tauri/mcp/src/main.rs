@@ -1,11 +1,10 @@
 //! MCP server (stdio) for Claude, Codex, and other agents. It edits the same design/page.json the
 //! Michelangelo app watches, so every change shows up in the open app (and can be undone there).
 
-mod core;
-
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use michelangelo_core::tools::{self, Outcome, ToolContext};
 use michelangelo_shared::{atomic_write, design_file, seed_mcp, workspace_dir, GUIDE};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
@@ -14,6 +13,9 @@ use rmcp::model::{
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, ServiceExt};
 use serde_json::Value;
+
+/// Deeply nested designs recurse deeply; tool calls run on a thread with room for that.
+const STACK: usize = 256 * 1024 * 1024;
 
 const GUIDE_URI: &str = "michelangelo://guide";
 
@@ -25,13 +27,13 @@ pub struct Michelangelo {
 
 impl Michelangelo {
     pub fn new(workspace: PathBuf) -> anyhow::Result<Self> {
-        let tools = core::tools().map_err(anyhow::Error::msg)?.into_iter().map(serde_json::from_value).collect::<Result<Vec<Tool>, _>>()?;
+        let tools = tools::tools().into_iter().map(serde_json::from_value).collect::<Result<Vec<Tool>, _>>()?;
         Ok(Self { file: design_file(&workspace), workspace, tools })
     }
 
-    /// Reads the design, runs the tool in the JS core, and writes what it returns.
-    pub fn call(&self, name: &str, args: &Value) -> core::Outcome {
-        let fail = |text: String| core::Outcome { text, is_error: true, ..Default::default() };
+    /// Reads the design, runs the tool in the Rust core, and writes what it returns.
+    pub fn call(&self, name: &str, args: &Value) -> Outcome {
+        let fail = |text: String| Outcome { text, is_error: true, ..Default::default() };
         if let Err(e) = seed_mcp(&self.workspace) {
             return fail(format!("작업 폴더를 만들 수 없습니다: {e}"));
         }
@@ -43,8 +45,14 @@ impl Michelangelo {
             let out = args.get("path").and_then(Value::as_str).unwrap_or("site.html");
             resolve(&self.workspace, out).to_string_lossy().into_owned()
         });
-        let ctx = core::ToolContext { design_file: &self.file.to_string_lossy(), guide: GUIDE, export_file: export_file.as_deref() };
-        let outcome = core::run_tool(name, args, &text, &ctx);
+        let design_file = self.file.to_string_lossy();
+        let ctx = ToolContext { design_file: &design_file, guide: GUIDE, export_file: export_file.as_deref() };
+        let run = || tools::run_tool(name, args, &text, &ctx);
+        let outcome = match std::thread::scope(|s| std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, run).map(|h| h.join())) {
+            Ok(Ok(outcome)) => outcome,
+            Ok(Err(_)) => return fail("내부 오류: 도구 실행이 멈췄습니다".into()),
+            Err(e) => return fail(format!("내부 오류: {e}")),
+        };
         if let Some(next) = &outcome.write {
             if let Err(e) = atomic_write(&self.file, next) {
                 return fail(format!("저장하지 못했습니다: {e}"));
@@ -125,7 +133,24 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let ws = dir.path().join("ws");
         let server = Michelangelo::new(ws.clone()).unwrap();
-        assert_eq!(server.tools.len(), 11);
+        let names: Vec<&str> = server.tools.iter().map(|t| t.name.as_ref()).collect();
+        assert_eq!(
+            names,
+            [
+                "get_guide",
+                "get_outline",
+                "get_layers",
+                "add_layers",
+                "update_layer",
+                "set_override",
+                "move_layer",
+                "delete_layers",
+                "replace_document",
+                "validate",
+                "export_html"
+            ]
+        );
+        assert_eq!(server.call("get_guide", &json!({})).text, GUIDE);
 
         let outline = server.call("get_outline", &json!({ "maxDepth": 1 }));
         assert!(!outline.is_error && outline.text.contains("home"), "{}", outline.text);
@@ -146,6 +171,22 @@ mod tests {
         assert!(!exported.is_error, "{}", exported.text);
         assert_eq!(exported.text, format!("내보냄: {}", ws.join("page.html").display()));
         assert!(fs::read_to_string(ws.join("page.html")).unwrap().contains("<html"));
+    }
+
+    #[test]
+    fn deeply_nested_designs_work() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path();
+        // Written as text: building and dropping such a value would itself need a deep stack.
+        let depth = 1000;
+        let open = (0..depth).map(|i| format!(r#"{{"id":"f{i}","type":"frame","x":0,"y":0,"width":1,"height":1,"children":["#)).collect::<String>();
+        let leaf = r#"{"id":"leaf","type":"rectangle","x":0,"y":0,"width":1,"height":1}"#;
+        let text = format!(r#"{{"version":2,"nodes":[{open}{leaf}{}]}}"#, "]}".repeat(depth));
+        fs::create_dir_all(ws.join("design")).unwrap();
+        fs::write(design_file(ws), text).unwrap();
+        let server = Michelangelo::new(ws.to_path_buf()).unwrap();
+        assert_eq!(server.call("validate", &json!({})).text, "문제 없음");
+        assert!(!server.call("export_html", &json!({})).is_error);
     }
 
     #[test]

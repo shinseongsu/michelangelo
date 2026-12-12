@@ -12,7 +12,6 @@
     "format": "prettier --write . && cargo fmt --manifest-path src-tauri/Cargo.toml --all",
     "format:check": "prettier --check . && cargo fmt --manifest-path src-tauri/Cargo.toml --all --check",
     "check": "npm run format:check && npm run lint && tsc --noEmit && npm test && npm run tauri:test",
-    "build:mcp-core": "esbuild mcp/core-entry.ts --bundle --format=iife --target=es2020 --outfile=dist-mcp/core.js",
     "build:mcp-bin": "node scripts/build-mcp-bin.mjs",
     "tauri:dev": "node scripts/build-mcp-bin.mjs --debug && tauri dev",
     "tauri:build": "tauri build",
