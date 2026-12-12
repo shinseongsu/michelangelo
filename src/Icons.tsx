@@ -23,6 +23,8 @@ const PATHS = {
   minus: 'M5 12h14',
   close: 'M6 6l12 12M18 6L6 18',
   check: 'M4 12.5l5 5L20 6.5',
+  note: 'M5 4h14v12H10l-5 4z',
+  library: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6',
   arrowRight: 'M4 12h15M13 6l6 6-6 6',
   arrowDown: 'M12 4v15M6 13l6 6 6-6',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',

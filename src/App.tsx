@@ -28,6 +28,12 @@ import { stressDoc } from './textCheck';
 import type { RuleId, StressOptions, TextLintConfig } from './textCheck';
 import { CheckPanel } from './CheckPanel';
 import type { CheckTab } from './CheckPanel';
+import { NoteMarkers } from './NoteMarkers';
+import { NotesPanel } from './NotesPanel';
+import { notesOf } from './notes';
+import type { Note } from './notes';
+import { SystemPanel } from './SystemPanel';
+import type { SystemTab } from './SystemPanel';
 import { transport } from './transport';
 import { useDesignDoc } from './useDesignDoc';
 import { tokenVariables } from './tokens';
@@ -81,6 +87,11 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   const [textCheck, setTextCheck] = useState<StressOptions | null>(null);
   const [checkTab, setCheckTab] = useState<CheckTab>('text');
   const [checkAction, setCheckAction] = useState<'reveal' | 'preview' | undefined>();
+  // 메모 and 디자인 시스템 panels share the place of the 점검 panel; one is open at a time.
+  const [side, setSide] = useState<'notes' | 'system' | null>(null);
+  const [systemTab, setSystemTab] = useState<SystemTab>('tokens');
+  const [systemStart, setSystemStart] = useState<string | undefined>();
+  const [noteFocus, setNoteFocus] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ html: string; width: string; widths: { label: string; width: string }[] } | null>(null);
   const [notice, setNotice] = useState('');
   const [motion, setMotion] = useState<{ frame: DesignNode; top: DesignNode } | null>(null);
@@ -431,6 +442,29 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
       setTextCheck({ fontScale: 1, lengthScale: 1 });
     });
   }, [doc]);
+  // MICHELANGELO_OPEN (or ?open= in the browser) opens the 메모 or 디자인 시스템 panel once, for scripted screenshots:
+  // `notes`, `notes:<note id>`, `system:<tokens|components|unused>[:<token or component id>]`, or `layer:<layer id>[:<zoom>]`.
+  const openStarted = useRef(false);
+  useEffect(() => {
+    if (!doc || openStarted.current) return;
+    openStarted.current = true;
+    const asked = isDesktop() ? invoke<string | null>('open_on_start').catch(() => null) : Promise.resolve(new URLSearchParams(location.search).get('open'));
+    void asked.then((value) => {
+      const [panel, a, b] = (value ?? '').split(':');
+      if (panel === 'notes') {
+        setSide('notes');
+        const note = notesOf(store.get()).find((n) => n.id === a);
+        if (note) revealNote(note);
+      } else if (panel === 'layer' && a) {
+        reveal({ nodeId: a, zoom: Number(b) || undefined });
+      } else if (panel === 'system' && ['tokens', 'components', 'unused'].includes(a)) {
+        setSystemTab(a as SystemTab);
+        setSystemStart(b || undefined);
+        setSide('system');
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc]);
   useEffect(() => {
     if (!doc || benchStarted.current) return;
     benchStarted.current = true;
@@ -480,38 +514,68 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
    * middle of the canvas. The layer may not be drawn yet (another page, or culled), so it looks again
    * for a few frames, first centering its page frame.
    */
-  const reveal = useStableCallback(({ nodeId, context: ctx, page }: { nodeId: string; context?: string | null; page?: string }) => {
-    const current = store.get();
-    const top = findPath(resolveView(current, ctx ?? null), nodeId)?.[0] ?? findPath(current.nodes, nodeId.split('::')[0])?.[0];
-    const onPage = page || (top ? canvasPages(current).find((p) => nodesOnPage(current, p.id).some((n) => n.id === top.id))?.id : undefined);
-    if (onPage && onPage !== currentPage) setPageId(onPage);
-    setContext(ctx ?? null);
-    setSelection([nodeId]);
-    const center = (id: string, tries: number, last = false) => {
-      const stage = document.querySelector<HTMLElement>('.stage');
-      const el = stage?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
-      if (!stage || !el) {
-        if (tries > 0) requestAnimationFrame(() => center(id, tries - 1, last));
-        else if (top && id !== top.id && !last) center(top.id, 0);
-        return;
-      }
-      const s = stage.getBoundingClientRect();
-      const r = el.getBoundingClientRect();
-      setViewportState((v) => {
-        const w = r.width / v.zoom;
-        const h = r.height / v.zoom;
-        // Small layers get closer, large ones fit; otherwise the zoom stays.
-        const fits = r.width > 16 && r.height > 8 && r.width < s.width * 0.8 && r.height < s.height * 0.8;
-        const zoom = fits ? v.zoom : Math.min(2, (s.width * 0.5) / Math.max(w, 1), (s.height * 0.5) / Math.max(h, 1));
-        const cx = (r.left - s.left - v.x) / v.zoom + w / 2;
-        const cy = (r.top - s.top - v.y) / v.zoom + h / 2;
-        return { zoom, x: s.width / 2 - cx * zoom, y: s.height / 2 - cy * zoom };
-      });
-      // A layer inside a frame that was culled is drawn once the frame comes into view.
-      if (id !== nodeId) requestAnimationFrame(() => requestAnimationFrame(() => center(nodeId, 2, true)));
-    };
-    requestAnimationFrame(() => center(nodeId, 3));
+  const reveal = useStableCallback(
+    ({ nodeId, context: ctx, page, zoom: wanted }: { nodeId: string; context?: string | null; page?: string; zoom?: number }) => {
+      const current = store.get();
+      const top = findPath(resolveView(current, ctx ?? null), nodeId)?.[0] ?? findPath(current.nodes, nodeId.split('::')[0])?.[0];
+      const onPage = page || (top ? canvasPages(current).find((p) => nodesOnPage(current, p.id).some((n) => n.id === top.id))?.id : undefined);
+      if (onPage && onPage !== currentPage) setPageId(onPage);
+      setContext(ctx ?? null);
+      setSelection([nodeId]);
+      const center = (id: string, tries: number, last = false) => {
+        const stage = document.querySelector<HTMLElement>('.stage');
+        const el = stage?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
+        if (!stage || !el) {
+          if (tries > 0) requestAnimationFrame(() => center(id, tries - 1, last));
+          else if (top && id !== top.id && !last) center(top.id, 0);
+          return;
+        }
+        const s = stage.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        setViewportState((v) => {
+          const w = r.width / v.zoom;
+          const h = r.height / v.zoom;
+          // Small layers get closer, large ones fit; otherwise the zoom stays.
+          const fits = r.width > 16 && r.height > 8 && r.width < s.width * 0.8 && r.height < s.height * 0.8;
+          const zoom = wanted ?? (fits ? v.zoom : Math.min(2, (s.width * 0.5) / Math.max(w, 1), (s.height * 0.5) / Math.max(h, 1)));
+          const cx = (r.left - s.left - v.x) / v.zoom + w / 2;
+          const cy = (r.top - s.top - v.y) / v.zoom + h / 2;
+          return { zoom, x: s.width / 2 - cx * zoom, y: s.height / 2 - cy * zoom };
+        });
+        // A layer inside a frame that was culled is drawn once the frame comes into view.
+        if (id !== nodeId) requestAnimationFrame(() => requestAnimationFrame(() => center(nodeId, 2, true)));
+      };
+      requestAnimationFrame(() => center(nodeId, 3));
+    },
+  );
+
+  /** The canvas point in the middle of the screen. */
+  const screenCenter = () => {
+    const box = document.querySelector('.stage')?.getBoundingClientRect();
+    const w = box?.width ?? 0;
+    const h = box?.height ?? 0;
+    return { x: (w / 2 - viewport.x) / viewport.zoom, y: (h / 2 - viewport.y) / viewport.zoom };
+  };
+
+  /** Shows a note: its layer, or its spot on the canvas, with the note picked in the 메모 panel. */
+  const revealNote = useStableCallback((note: Note) => {
+    setNoteFocus(note.id);
+    setSide('notes');
+    setTextCheck(null);
+    if (note.layer) {
+      reveal({ nodeId: note.layer });
+      return;
+    }
+    if (note.page && note.page !== currentPage && pages.some((p) => p.id === note.page)) setPageId(note.page);
+    setSelection([]);
+    requestAnimationFrame(() => {
+      const box = document.querySelector('.stage')?.getBoundingClientRect();
+      if (!box) return;
+      setViewportState((v) => ({ ...v, x: box.width / 2 - (note.x ?? 0) * v.zoom, y: box.height / 2 - (note.y ?? 0) * v.zoom }));
+    });
   });
+
+  const openNotes = doc ? notesOf(doc).filter((n) => !n.resolved).length : 0;
 
   const saveTextLint = (config: TextLintConfig) => store.commit({ ...store.get(), textLint: config } as DesignDoc);
   const setLayerRule = (id: string, rule: RuleId, value: number | undefined) => {
@@ -563,9 +627,37 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
             {Math.round(viewport.zoom * 100)}%
           </button>
           <button
+            className={`ghost ${side === 'notes' ? 'on' : ''}`}
+            aria-pressed={side === 'notes'}
+            title="리뷰 메모: 사람이 남기고 AI가 고쳐서 닫아요"
+            onClick={() => {
+              setTextCheck(null);
+              setSide(side === 'notes' ? null : 'notes');
+            }}
+          >
+            <Icon name="note" size={14} />
+            메모{openNotes > 0 && <span className="count-badge">{openNotes}</span>}
+          </button>
+          <button
+            className={`ghost ${side === 'system' ? 'on' : ''}`}
+            aria-pressed={side === 'system'}
+            title="토큰과 컴포넌트를 어디서 쓰는지, 안 쓰는 것, 팔레트와 스펙 시트"
+            onClick={() => {
+              setTextCheck(null);
+              setSystemStart(undefined);
+              setSide(side === 'system' ? null : 'system');
+            }}
+          >
+            <Icon name="library" size={14} />
+            디자인 시스템
+          </button>
+          <button
             className={`ghost ${textCheck ? 'on' : ''}`}
             aria-pressed={Boolean(textCheck)}
-            onClick={() => setTextCheck(textCheck ? null : { fontScale: 1, lengthScale: 1 })}
+            onClick={() => {
+              setSide(null);
+              setTextCheck(textCheck ? null : { fontScale: 1, lengthScale: 1 });
+            }}
           >
             <Icon name="check" size={14} />
             점검
@@ -662,6 +754,36 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
               onSaveConfig={saveTextLint}
               onSetLayerRule={setLayerRule}
               onClose={() => setTextCheck(null)}
+            />
+          )}
+          {doc && !textCheck && <NoteMarkers doc={doc} viewport={viewport} currentPage={currentPage} onPick={revealNote} />}
+          {doc && !textCheck && side === 'notes' && (
+            <NotesPanel
+              doc={doc}
+              selectedId={selection.length === 1 ? selection[0] : null}
+              currentPage={currentPage}
+              center={screenCenter}
+              focusId={noteFocus}
+              onCommit={(next) => store.commit(next)}
+              onReveal={revealNote}
+              onClose={() => setSide(null)}
+            />
+          )}
+          {doc && !textCheck && side === 'system' && (
+            <SystemPanel
+              key={systemTab}
+              doc={doc}
+              tab={systemTab}
+              setTab={(t) => {
+                setSystemStart(undefined);
+                setSystemTab(t);
+              }}
+              currentPage={currentPage}
+              startWith={systemStart}
+              onCommit={(next) => store.commit(next)}
+              onReveal={reveal}
+              onNotice={setNotice}
+              onClose={() => setSide(null)}
             />
           )}
           <div className="toolbar" role="toolbar">

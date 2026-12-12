@@ -60,6 +60,6 @@ export function nodeCss(node: DesignNode, parent?: DesignNode, site = false): Cs
   return css;
 }
 
-/** Top-level frames that are site pages; main components and overlays live on the canvas but are not pages. */
-export const sitePages = (nodes: DesignNode[]) => nodes.filter((n) => n.type === 'frame' && !n.hidden && !n.component && !n.overlay);
+/** Top-level frames that are site pages; main components, overlays, and generated frames live on the canvas but are not pages. */
+export const sitePages = (nodes: DesignNode[]) => nodes.filter((n) => n.type === 'frame' && !n.hidden && !n.component && !n.overlay && !n.generated);
 export const overlayFrames = (nodes: DesignNode[]) => nodes.filter((n) => n.type === 'frame' && !n.component && Boolean(n.overlay));

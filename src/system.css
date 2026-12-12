@@ -1,0 +1,193 @@
+/* 메모 and 디자인 시스템 panels (they share the 점검 panel's place and look), and note pins on the canvas */
+.notes-tabs,
+.system-tabs {
+  display: grid;
+  grid-template-columns: repeat(var(--tabs, 2), 1fr);
+}
+.system-tabs {
+  --tabs: 3;
+}
+.note-compose {
+  display: grid;
+  gap: 6px;
+}
+.note-compose textarea,
+.note-compose input,
+.note-close-row input,
+.system-filter {
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  background: var(--panel-2);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text);
+  font: inherit;
+  outline: 0;
+  resize: vertical;
+}
+.note-compose textarea:focus,
+.note-compose input:focus,
+.note-close-row input:focus,
+.system-filter:focus {
+  border-color: var(--accent);
+}
+.note-compose-row,
+.note-close-row {
+  display: flex;
+  gap: 6px;
+}
+.note-compose-row input {
+  flex: 1;
+}
+.note-compose-row button,
+.note-close-row button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+.note-compose-row .primary,
+.note-close-row .primary {
+  background: var(--accent);
+  color: #fff;
+}
+.note-compose-row button:disabled {
+  opacity: 0.5;
+}
+.note-item {
+  display: grid;
+  gap: 4px;
+}
+.note-item.focus > button {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.note-reply {
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.note-reply b {
+  color: var(--text);
+  font-weight: 600;
+}
+.note-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.text-check-list .note-actions button {
+  width: auto;
+  padding: 4px 8px;
+  background: none;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+}
+.note-pin-num {
+  display: inline-grid;
+  place-items: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px 8px 8px 2px;
+  background: #ffb020;
+  color: #1e1e1e;
+  font-size: 10px;
+}
+.note-pin-num.done {
+  background: #4a5568;
+  color: #fff;
+}
+.note-markers {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+}
+.note-marker {
+  position: absolute;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  transform: translate(-50%, -50%);
+  border-radius: 11px 11px 11px 3px;
+  background: #ffb020;
+  color: #1e1e1e;
+  font-size: 11px;
+  font-weight: 700;
+  box-shadow: 0 2px 6px #0006;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.note-marker:hover {
+  background: #ffc54d;
+}
+.count-badge {
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: #ffb020;
+  color: #1e1e1e;
+  font-size: 10px;
+  font-weight: 700;
+}
+.system-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.system-list > li > button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+.system-list > li > button:hover,
+.system-list > li > button.active {
+  background: var(--panel-2);
+}
+.system-list > li > button span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.system-list code {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.system-kind {
+  width: 10px;
+  color: var(--muted);
+  font-size: 9px;
+  font-style: normal;
+  text-align: center;
+}
+.system-detail {
+  display: grid;
+  gap: 6px;
+  padding: 6px 0 8px;
+}
+.system-usages ul.text-check-list {
+  max-height: 240px;
+  overflow-y: auto;
+}
+.system-usages .text-check-list button {
+  background: var(--panel);
+}

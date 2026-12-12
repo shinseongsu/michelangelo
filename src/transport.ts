@@ -30,6 +30,8 @@ interface DesignTransport {
   check(doc: DesignDoc, kinds: CheckKind[]): Promise<Partial<Record<CheckKind, CheckReport>>>;
   /** The document with check fixes applied: the named findings, or every fixable one without keys. */
   fix(doc: DesignDoc, kinds: CheckKind[], keys?: string[]): Promise<FixResult>;
+  /** 디자인 시스템: usages, unused, token renaming, the token palette, and component specs from the Rust core (`library::run`). */
+  library<T = unknown>(doc: DesignDoc, op: string, args?: Record<string, unknown>): Promise<T>;
   onUpdate(handler: (payload: UpdatePayload) => void): () => void;
   onError(handler: (payload: ErrorPayload) => void): () => void;
 }
@@ -99,6 +101,11 @@ const devServer: DesignTransport = {
     if (!res.ok) throw new Error(await res.text());
     return res.json();
   },
+  async library(doc, op, args) {
+    const res = await fetch('/api/library', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...args, doc, op }) });
+    if (!res.ok) throw new Error(await res.text());
+    return res.json();
+  },
   onUpdate: (handler) => hotListener('design:update', handler),
   onError: (handler) => hotListener('design:error', handler),
 };
@@ -158,6 +165,7 @@ const tauri: DesignTransport = {
   // The document goes as the raw request body, as for saving; the core answers with JSON.
   check: (doc, kinds) => invoke('design_check', new TextEncoder().encode(JSON.stringify({ doc, kinds }))),
   fix: (doc, kinds, keys) => invoke('design_fix', new TextEncoder().encode(JSON.stringify({ doc, kinds, keys }))),
+  library: (doc, op, args) => invoke('design_library', new TextEncoder().encode(JSON.stringify({ ...args, doc, op }))),
   onUpdate: (handler) =>
     tauriListener<Parsed>('design:changed', ({ doc }) => {
       if (doc) handler({ doc });

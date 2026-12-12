@@ -310,6 +310,8 @@ export interface DesignNode {
   transition?: Transition;
   /** Marks a frame as a main component. */
   component?: boolean;
+  /** Made from the design system (`token-palette`, `component-spec`): drawn on the canvas, not a site page. */
+  generated?: string;
   /** For `instance` nodes: the main component's id. */
   componentId?: string;
   /** For `instance` nodes: changes to the main component's layers, keyed by layer id. */

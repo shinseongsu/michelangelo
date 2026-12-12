@@ -98,6 +98,20 @@ export function designSync(designPath: string): Plugin {
         });
       }
 
+      // 디자인 시스템 (usages, renaming, palette, specs) also runs in the core tool.
+      server.middlewares.use('/api/library', async (req, res) => {
+        let body = '';
+        for await (const chunk of req) body += chunk;
+        try {
+          const out = core('library', body);
+          res.setHeader('Content-Type', 'application/json');
+          res.end(out);
+        } catch (e) {
+          res.statusCode = 500;
+          res.end((e as Error).message);
+        }
+      });
+
       server.middlewares.use('/api/doc', async (req, res) => {
         const reply = (status: number, body: unknown) => {
           res.statusCode = status;

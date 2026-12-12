@@ -181,6 +181,13 @@ fn check_on_start() -> Option<String> {
     std::env::var("MICHELANGELO_CHECK").ok().filter(|v| !v.is_empty())
 }
 
+/// `MICHELANGELO_OPEN`, which opens the 메모 or 디자인 시스템 panel when a design loads, for scripted
+/// screenshots: `notes`, `notes:<note id>`, `system:<tokens|components|unused>[:<id>]`, or `layer:<layer id>[:<zoom>]`.
+#[tauri::command]
+fn open_on_start() -> Option<String> {
+    std::env::var("MICHELANGELO_OPEN").ok().filter(|v| !v.is_empty())
+}
+
 /// Appends one line of measurements to perf.log in the app's data folder.
 #[tauri::command]
 fn perf_log(line: String) -> Result<(), String> {
@@ -303,6 +310,20 @@ async fn design_fix(current: State<'_, Current>, request: tauri::ipc::Request<'_
     let (doc, kinds, keys) = check_request(&request)?;
     let rules = check_rules(&current);
     let json = with_stack(|| michelangelo_core::js::stringify(&michelangelo_core::check::fix_doc(&doc, &kinds, rules.as_deref(), keys.as_deref()), 0))?;
+    Ok(tauri::ipc::Response::new(json))
+}
+
+/// 디자인 시스템 and 메모 panels: usages, unused tokens and components, token renaming, the token
+/// palette, and component specs (`{"doc", "op", …}` as the raw request body; see `library::run`).
+#[tauri::command]
+async fn design_library(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("요청이 없습니다".into()) };
+    let text = std::str::from_utf8(data).map_err(|e| format!("요청이 UTF-8이 아닙니다: {e}"))?;
+    let value = michelangelo_core::validate::parse_json(text)?;
+    let json = with_stack(|| {
+        let op = value.get("op").and_then(serde_json::Value::as_str).unwrap_or_default();
+        michelangelo_core::library::run(&value["doc"], op, &value).map(|v| michelangelo_core::js::stringify(&v, 0))
+    })??;
     Ok(tauri::ipc::Response::new(json))
 }
 
@@ -523,6 +544,7 @@ pub fn run() {
             design_export_file,
             design_check,
             design_fix,
+            design_library,
             workspace_current,
             workspace_recents,
             workspace_open,
@@ -535,7 +557,8 @@ pub fn run() {
             workspace_save_thumbnail,
             perf_bench,
             perf_log,
-            check_on_start
+            check_on_start,
+            open_on_start
         ])
         .setup(|app| {
             // A folder named in the environment opens straight away; otherwise the start screen comes first, as in PowerPoint.
