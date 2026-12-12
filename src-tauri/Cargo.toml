@@ -2,6 +2,20 @@
 members = [".", "shared", "mcp"]
 resolver = "2"
 
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_qualifications = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# Leftover debugging and unfinished code.
+dbg_macro = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Mistakes that compile.
+mem_forget = "warn"
+lossy_float_literal = "warn"
+
 [package]
 name = "michelangelo"
 version = "0.1.0"
@@ -29,6 +43,9 @@ serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
+
+[lints]
+workspace = true
 
 [profile.release]
 codegen-units = 1

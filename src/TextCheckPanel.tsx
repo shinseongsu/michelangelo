@@ -80,6 +80,8 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
     return () => {
       cancelled = true;
     };
+    // `measure` reads only `view` and `ctx`, which are listed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, stress, viewport, ctx]);
 
   /** Renders every configured condition in turn and collects what breaks, like running a linter. */

@@ -34,7 +34,7 @@ interface Props {
 }
 
 /** Turns a frame and its motion into Lottie, and the Lottie into MP4, WebM, GIF, or APNG. */
-export function MotionExport({ doc, frame, top, page, store, onClose, onNotice }: Props) {
+export function MotionExport({ doc: _doc, frame, top, page, store, onClose, onNotice }: Props) {
   const auto = motionLength(frame);
   const [fps, setFps] = useState(30);
   const [duration, setDuration] = useState(auto);

@@ -81,7 +81,6 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
   const inActive = Boolean(active && node && isInContext(doc, context, node.id));
   const override = node ? overrideOf(doc, node.id, context) : undefined;
   const componentMap = collectComponents(doc.nodes);
-  const components = [...componentMap.values()];
   const isInstance = Boolean(node && node.instanceOf !== undefined && !isComposite(node.id) && rawNode?.type === 'instance');
   // The main component behind the selection: itself, or the one an instance shows.
   const main = node?.component ? rawNode : isInstance ? componentMap.get(node!.instanceOf!) : undefined;

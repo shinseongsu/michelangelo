@@ -137,7 +137,7 @@ const tauri: DesignTransport = {
     try {
       const { path } = await invoke<{ path: string | null }>('design_export', { html });
       return path ? { path } : {};
-    } catch (e) {
+    } catch {
       return {};
     }
   },

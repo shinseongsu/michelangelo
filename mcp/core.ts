@@ -227,6 +227,7 @@ function withWarnings(text: string, doc: DesignDoc): string {
   return warnings.length ? `${text}\n경고 ${warnings.length}개:\n${warnings.join('\n')}` : text;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- arguments are checked against the tool schema first
 type Args = Record<string, any>;
 
 /** Runs one MCP tool against the current contents of design/page.json. */
