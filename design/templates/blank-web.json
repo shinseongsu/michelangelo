@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "home",
+      "type": "frame",
+      "name": "홈",
+      "x": 0,
+      "y": 0,
+      "width": 1280,
+      "height": 800,
+      "style": { "background": "#ffffff" },
+      "layout": { "direction": "column", "gap": 0, "padding": 0, "align": "start", "justify": "start" },
+      "children": []
+    }
+  ]
+}

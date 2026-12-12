@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "screen-1",
+      "type": "frame",
+      "name": "화면 1",
+      "x": 0,
+      "y": 0,
+      "width": 360,
+      "height": 720,
+      "style": { "background": "#ffffff" },
+      "children": []
+    }
+  ]
+}
