@@ -1,9 +1,34 @@
-//! The design file format of Michelangelo, shared by the editor (through Tauri commands) and the
-//! MCP server: reading and validating `design/page.json`, resolving components and breakpoints,
-//! layout and design-value CSS, and the exported HTML site.
+//! The design file format of Michelangelo, shared by the editor and the MCP server: reading and
+//! validating `design/page.json`, resolving components and breakpoints, layout and design-value CSS,
+//! the exported HTML site, and the MCP tools.
+//!
+//! # Where the code lives
+//!
+//! - This crate is the single source for the format's rules. The desktop app (`src-tauri/src`) calls it
+//!   for loading, saving, external edits, the preview, and HTML export; the MCP server
+//!   (`src-tauri/mcp`) runs its tools from [`tools`]; the browser dev server (`server/designSync.ts`)
+//!   runs the `michelangelo-core` command line tool in `src/bin`.
+//! - The editor (`src/`, TypeScript and React) keeps only what the canvas needs on every frame while
+//!   you edit, because a Tauri call is asynchronous and would copy the whole document each time:
+//!   layer CSS (`render.ts` `nodeCss`, `layout.ts`), component and breakpoint views (`resolve.ts`,
+//!   `components.ts`, which also hold the editing operations), token variables (`tokens.ts`), motion
+//!   curves for the canvas and Lottie export (`motion.ts`, `lottie.ts`), and 문구 점검 (`textCheck.ts`),
+//!   which measures the rendered canvas under larger fonts and longer copy. Those copies follow the
+//!   same rules as [`css`], [`layout`], [`resolve`], and [`tokens`]; `test/*.test.ts` pins them.
+//!
+//! # Same results as before
 //!
 //! The functions work on `serde_json::Value` so that a file keeps every field this version does not
-//! know, and so that messages and output follow the editor's earlier TypeScript exactly (see `js`).
+//! know, and so that messages and output follow the editor's earlier TypeScript exactly (see [`js`]:
+//! number formatting, `toFixed`, key order, `JSON.stringify`). [`model`] has typed structs for code
+//! that wants fields by name. `tests/golden` holds small synthetic documents with the results the
+//! TypeScript produced; the tests check that this crate gives the same text.
+//!
+//! Known differences from the TypeScript: JSON syntax errors are worded by the parser
+//! (`JSON 파싱 실패: …`); where the TypeScript stopped with a type error (for example `children` or
+//! `src` of the wrong type) the single error now names the field; text, names, and ids that are not
+//! strings are written as text in the export instead of stopping it; and a version 1 file without a
+//! background no longer exports `background:undefined`.
 
 pub mod components;
 pub mod css;

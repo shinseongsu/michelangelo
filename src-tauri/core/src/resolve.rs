@@ -1,5 +1,5 @@
 //! Resolving the document for display: each instance becomes a frame holding a copy of its main
-//! component's layers (ids "<instance>::<layer>"), and a page can be viewed at one breakpoint.
+//! component's layers (ids `<instance>::<layer>`), and a page can be viewed at one breakpoint.
 
 use serde_json::{json, Map, Value};
 
@@ -65,7 +65,7 @@ fn collect_components(nodes: &[Value], into: &mut Map<String, Value>) {
 }
 
 /// Instance swaps and nested variant choices change which layers a nested instance has, so they are
-/// moved onto the nested instance nodes of the main before it is expanded. Keys "<nested>::<layer>"
+/// moved onto the nested instance nodes of the main before it is expanded. Keys `<nested>::<layer>`
 /// are handed down to that nested instance.
 fn lift_structural(layers: &[Value], sources: &[&Map<String, Value>]) -> Vec<Value> {
     layers

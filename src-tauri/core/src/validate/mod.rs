@@ -146,7 +146,7 @@ impl<'a> Validator<'a> {
                             self.errors.push(format!("{at}: {kind} 속성에는 layer가 필요합니다"));
                             continue;
                         };
-                        // Layers inside a nested instance ("<instance>::<layer>") are checked when that main is read.
+                        // Layers inside a nested instance (`<instance>::<layer>`) are checked when that main is read.
                         if layer_id.contains("::") {
                             continue;
                         }
