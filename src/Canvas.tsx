@@ -3,7 +3,10 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { findNode, findPath, insertNodes, moveNode, newId, parentOf } from './doc';
 import type { DesignDoc, DesignNode, NodeType } from './doc';
 import { nodeElement } from './dom';
+import { canvasMoved } from './canvasActivity';
 import { nodeCss } from './render';
+import { isMedia } from './media';
+import { MediaPlayer } from './MediaPlayer';
 import { addVariant, isComponentSet, setGrid, variantLabel } from './components';
 import { breakpointView, breakpointX, deleteNodes, editNodes, expand, isComposite, resolveView, SET_GAP, SET_PAD, variantView } from './resolve';
 import type { Store } from './useDesignDoc';
@@ -19,7 +22,7 @@ interface Hit { path: string[]; bp: string | null }
 
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
 type Handle = (typeof HANDLES)[number];
-const DRAW_TOOLS: Tool[] = ['frame', 'rectangle', 'ellipse', 'text', 'image'];
+const DRAW_TOOLS: Tool[] = ['frame', 'rectangle', 'ellipse', 'text', 'image', 'video', 'lottie', 'rive'];
 const MIN_SIZE = 1;
 const SNAP_PX = 6;
 const SET_LABEL_ROOM = 20;
@@ -35,6 +38,7 @@ const NodeView = memo(function NodeView({ node, parent, editingId, onEditDone }:
     <div data-node-id={node.id} style={nodeCss(node, parent) as CSSProperties}>
       {node.type === 'text' && (node.id === editingId ? <TextEditor node={node} onDone={onEditDone} /> : node.text)}
       {node.type === 'image' && <img src={node.src} alt={node.name ?? ''} draggable={false} className="fill" />}
+      {isMedia(node.type) && <MediaPlayer node={node} />}
       {node.children?.map((child) => <NodeView key={child.id} node={child} parent={node} editingId={editingId} onEditDone={onEditDone} />)}
     </div>
   );
@@ -136,6 +140,12 @@ function defaultNode(type: Tool, rect: Rect, topLevel: boolean, count: number): 
       return { ...base, type, name: 'Text', text: 'Text', widthMode: 'hug', heightMode: 'hug', style: { color: '#000000', fontSize: 16, fontFamily: 'Inter' } };
     case 'image':
       return { ...base, type, name: 'Image', src: 'https://picsum.photos/800/600' };
+    case 'video':
+      return { ...base, type, name: 'Video', src: '' };
+    case 'lottie':
+      return { ...base, type, name: 'Lottie', src: '' };
+    case 'rive':
+      return { ...base, type, name: 'Rive', src: '' };
     case 'ellipse':
       return { ...base, type, name: 'Ellipse', style: { background: '#d9d9d9' } };
     default:
@@ -161,9 +171,31 @@ interface Props {
   setPickedSet: (id: string | null) => void;
   /** Top-level node ids on the current canvas page; the canvas draws only these. */
   visible: Set<string>;
+  /**
+   * Draws top-level frames far outside the window as empty boxes of the same size. Off while something reads
+   * every layer from the canvas DOM (문구 점검, motion export).
+   */
+  cull?: boolean;
 }
 
-export function Canvas({ doc, store, selection, setSelection, context, setContext, tool, setTool, hoverId, setHoverId, viewport, setViewport, pickedSet, setPickedSet, visible }: Props) {
+/**
+ * Stands in for a top-level layer far outside the window: same id and box, so labels, snapping, and marquee
+ * selection still find it, but none of its layers are in the DOM.
+ */
+const Placeholder = memo(function Placeholder({ node, size }: { node: DesignNode; size?: { width: number; height: number } }) {
+  return (
+    <div
+      data-node-id={node.id}
+      data-culled=""
+      style={{ display: node.hidden ? 'none' : undefined, position: 'absolute', left: node.x, top: node.y, width: size?.width ?? node.width, height: size?.height ?? node.height, background: (node.style?.background as string | undefined) ?? 'transparent', borderRadius: node.style?.borderRadius as number | undefined }}
+    />
+  );
+});
+
+/** Top-level layers within this many window sizes of the window are drawn in full. */
+const CULL_MARGIN = 1;
+
+export function Canvas({ doc, store, selection, setSelection, context, setContext, tool, setTool, hoverId, setHoverId, viewport, setViewport, pickedSet, setPickedSet, visible, cull = true }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const vp = useRef(viewport);
@@ -187,6 +219,66 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
   const shown = useMemo(() => view.filter((n) => visible.has(n.id)), [view, visible]);
   const viewIn = (bp: string | null) => resolveView(store.get(), bp);
 
+  // Media layers pause while the view moves (canvasActivity.ts). The first viewport is not a move.
+  const firstViewport = useRef(true);
+  useEffect(() => {
+    if (firstViewport.current) firstViewport.current = false;
+    else canvasMoved();
+  }, [viewport.x, viewport.y, viewport.zoom]);
+
+  // Last measured size of each top-level layer, so a placeholder keeps the size layout gave it (hug, fill).
+  const sizes = useRef(new Map<string, { width: number; height: number }>());
+  // Text and images change sizes when fonts and pictures finish loading; measure again then.
+  const [fontsReady, setFontsReady] = useState(0);
+  useEffect(() => {
+    void document.fonts?.ready.then(() => setFontsReady((n) => n + 1));
+    const world = worldRef.current!;
+    let timer = 0;
+    const onLoad = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setFontsReady((n) => n + 1), 100);
+    };
+    world.addEventListener('load', onLoad, true);
+    return () => {
+      world.removeEventListener('load', onLoad, true);
+      window.clearTimeout(timer);
+    };
+  }, []);
+  const [stageSize, setStageSize] = useState({ width: window.innerWidth, height: window.innerHeight });
+  useEffect(() => {
+    const stage = stageRef.current!;
+    const ro = new ResizeObserver(() => setStageSize({ width: stage.clientWidth, height: stage.clientHeight }));
+    ro.observe(stage);
+    return () => ro.disconnect();
+  }, []);
+  // The window in canvas coordinates, grown by CULL_MARGIN and snapped to a coarse grid so small pans do not re-render.
+  const zoom = viewport.zoom;
+  const span = Math.max(stageSize.width, stageSize.height) / zoom;
+  const grid = Math.max(1, span / 4);
+  const win = {
+    left: Math.floor((-viewport.x / zoom - span * CULL_MARGIN) / grid) * grid,
+    top: Math.floor((-viewport.y / zoom - span * CULL_MARGIN) / grid) * grid,
+    right: Math.ceil(((stageSize.width - viewport.x) / zoom + span * CULL_MARGIN) / grid) * grid,
+    bottom: Math.ceil(((stageSize.height - viewport.y) / zoom + span * CULL_MARGIN) / grid) * grid,
+  };
+  const winKey = `${win.left},${win.top},${win.right},${win.bottom}`;
+  const keep = useMemo(() => new Set(selection.map((id) => id.split('::')[0]).flatMap((id) => findPath(view, id)?.map((n) => n.id) ?? [id])), [selection, view]);
+  const culled = useMemo(() => {
+    const out = new Set<string>();
+    if (!cull) return out;
+    for (const n of shown) {
+      // Component sets and pages with breakpoints draw extra frames beside themselves; they are always drawn.
+      if (n.component || n.breakpoints?.length || keep.has(n.id) || n.id === editingId) continue;
+      const size = sizes.current.get(n.id);
+      const width = Math.max(n.width, size?.width ?? 0);
+      const height = Math.max(n.height, size?.height ?? 0);
+      if (n.x + width < win.left || n.x > win.right || n.y + height < win.top || n.y > win.bottom) out.add(n.id);
+    }
+    return out;
+    // winKey stands for win.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, winKey, cull, keep, editingId]);
+
   const enterContext = (bp: string | null) => {
     ctx.current = bp;
     if (bp !== context) setContext(bp);
@@ -207,13 +299,15 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
     return { x: round(a.x), y: round(a.y), width: round(r.width / vp.current.zoom), height: round(r.height / vp.current.zoom) };
   };
 
-  // Layout decides real sizes (hug, fill), so the overlays always read them back from the DOM.
+  // Layout decides real sizes (hug, fill), so the overlays read them back from the DOM. Rects are in canvas
+  // coordinates, so panning and zooming alone do not measure again (that read forces a layout of the whole page).
   useLayoutEffect(() => {
     const tops: FrameLabel[] = [];
     const sets: SetBox[] = [];
     for (const n of shown) {
       if (n.type !== 'frame' || n.hidden) continue;
       const rect = measure(n.id, null);
+      if (rect && !culled.has(n.id)) sizes.current.set(n.id, { width: rect.width, height: rect.height });
       const hasVariants = Boolean(n.component && isComponentSet(n));
       if (rect) tops.push({ id: n.id, bp: null, name: hasVariants ? variantLabel(n, null) : n.name ?? n.id, component: Boolean(n.component), rect });
       if (hasVariants) {
@@ -229,14 +323,16 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
         if (r) tops.push({ id: n.id, bp: bp.id, name: `${bp.name} · ${bp.width}`, component: false, rect: r });
       }
     }
-    const next: Overlay = {
-      selected: selection.map((id) => measure(id)).filter((r): r is Rect => r !== null),
-      hover: hoverId && !selection.includes(hoverId) ? measure(hoverId) : null,
-      tops,
-      sets,
-    };
-    setOverlay((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-  });
+    setOverlay((prev) => (JSON.stringify(prev.tops) === JSON.stringify(tops) && JSON.stringify(prev.sets) === JSON.stringify(sets) ? prev : { ...prev, tops, sets }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, context, editingId, culled, fontsReady]);
+
+  useLayoutEffect(() => {
+    const selected = selection.map((id) => measure(id)).filter((r): r is Rect => r !== null);
+    const hover = hoverId && !selection.includes(hoverId) ? measure(hoverId) : null;
+    setOverlay((prev) => (JSON.stringify(prev.selected) === JSON.stringify(selected) && JSON.stringify(prev.hover) === JSON.stringify(hover) ? prev : { ...prev, selected, hover }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, selection, hoverId, context, editingId, culled, fontsReady]);
 
   useEffect(() => {
     const stage = stageRef.current!;
@@ -645,7 +741,9 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
           <Fragment key={node.id}>
             {node.component && isComponentSet(node)
               ? <VariantSet main={node} context={context} editingId={editingId} onEditDone={onEditDone} />
-              : <NodeView node={node} editingId={context === null ? editingId : null} onEditDone={onEditDone} />}
+              : culled.has(node.id)
+                ? <Placeholder node={node} size={sizes.current.get(node.id)} />
+                : <NodeView node={node} editingId={context === null ? editingId : null} onEditDone={onEditDone} />}
             {node.breakpoints?.map((bp, i) => (
               <div key={bp.id} data-bp-root={bp.id}>
                 <NodeView node={atX(breakpointView(node, bp), breakpointX(node, i))} editingId={context === bp.id ? editingId : null} onEditDone={onEditDone} />

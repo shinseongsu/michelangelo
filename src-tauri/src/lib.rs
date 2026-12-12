@@ -3,9 +3,10 @@
 pub mod sync;
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use michelangelo_shared::recent::{base64, folder_name, thumbnail_file, Recents};
 use serde::Serialize;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::webview::{NewWindowResponse, WebviewWindowBuilder};
@@ -24,6 +25,174 @@ struct Workspace {
     _watcher: notify::RecommendedWatcher,
 }
 
+/// The open workspace. `None` while the start screen is shown.
+#[derive(Default)]
+struct Current(Mutex<Option<Arc<Workspace>>>);
+
+impl Current {
+    fn get(&self) -> Result<Arc<Workspace>, String> {
+        self.0.lock().unwrap().clone().ok_or_else(|| "열린 디자인이 없습니다".to_string())
+    }
+
+    /// The open workspace's folder, else the Documents folder (where dialogs start).
+    fn dir(&self) -> PathBuf {
+        self.0.lock().unwrap().as_ref().map(|w| w.dir.clone()).unwrap_or_else(michelangelo_shared::documents_dir)
+    }
+}
+
+/// Opens `dir` (seeding it if needed), starts watching its design file, and puts it at the top of 최근 항목.
+fn open_workspace(app: &AppHandle, dir: PathBuf, name: Option<&str>) -> Result<(), String> {
+    michelangelo_shared::seed_app(&dir).map_err(|e| format!("작업 폴더를 열 수 없습니다: {e}"))?;
+    let sync = Arc::new(DesignSync::new(michelangelo_shared::design_file(&dir)));
+    // Remember what is on disk now, so the watcher does not report the seeding write as an external edit.
+    let _ = sync.load();
+    let handle = app.clone();
+    let watcher = sync::watch(sync.clone(), Duration::from_millis(50), move |change| {
+        let _ = match change {
+            Ok(text) => {
+                eprintln!("[michelangelo] external change ({} bytes) sent to the editor", text.len());
+                handle.emit("design:changed", ChangedPayload { text })
+            }
+            Err(error) => handle.emit("design:error", ErrorPayload { errors: vec![error] }),
+        };
+    })
+    .map_err(|e| format!("파일 변경을 감시할 수 없습니다: {e}"))?;
+    eprintln!("[michelangelo] workspace {}", dir.display());
+    if let Err(e) = Recents::default_list().touch(&dir, name) {
+        eprintln!("[michelangelo] could not update the recent list: {e}");
+    }
+    // Replacing the old workspace drops its watcher, which ends its watch thread.
+    *app.state::<Current>().0.lock().unwrap() = Some(Arc::new(Workspace { dir, sync, _watcher: watcher }));
+    Ok(())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceInfo {
+    path: String,
+    name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RecentInfo {
+    path: String,
+    name: String,
+    opened_at: u64,
+    /// Whether the folder still has a design file.
+    exists: bool,
+    /// Size of the design file in bytes, when it exists.
+    size: Option<u64>,
+    modified_at: Option<u64>,
+    /// The cover picture as a `data:image/jpeg` URL, once the editor has drawn one.
+    thumbnail: Option<String>,
+}
+
+#[tauri::command]
+fn workspace_current(current: State<Current>) -> Option<WorkspaceInfo> {
+    let ws = current.get().ok()?;
+    let name = Recents::default_list().list().into_iter().find(|r| r.path == ws.dir).map(|r| r.name).unwrap_or_else(|| folder_name(&ws.dir));
+    Some(WorkspaceInfo { path: ws.dir.to_string_lossy().into_owned(), name })
+}
+
+#[tauri::command]
+fn workspace_recents() -> Vec<RecentInfo> {
+    Recents::default_list()
+        .list()
+        .into_iter()
+        .map(|r| {
+            let meta = std::fs::metadata(michelangelo_shared::design_file(&r.path)).ok();
+            let modified_at = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
+            let thumbnail = std::fs::read(thumbnail_file(&r.path)).ok().map(|b| format!("data:image/jpeg;base64,{}", base64(&b)));
+            RecentInfo { path: r.path.to_string_lossy().into_owned(), name: r.name, opened_at: r.opened_at, exists: meta.is_some(), size: meta.map(|m| m.len()), modified_at, thumbnail }
+        })
+        .collect()
+}
+
+#[tauri::command]
+fn workspace_open(app: AppHandle, path: String) -> Result<(), String> {
+    let dir = PathBuf::from(path);
+    if !dir.is_dir() {
+        return Err("폴더를 찾을 수 없습니다. 옮겨졌거나 지워졌을 수 있습니다.".into());
+    }
+    open_workspace(&app, dir, None)
+}
+
+/// Asks for a folder and opens it. `false` when the person cancels.
+#[tauri::command]
+async fn workspace_choose(app: AppHandle) -> Result<bool, String> {
+    let mut dialog = app.dialog().file().set_directory(app.state::<Current>().dir()).set_title("디자인 폴더 열기");
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win);
+    }
+    let Some(picked) = dialog.blocking_pick_folder() else { return Ok(false) };
+    let dir = picked.into_path().map_err(|e| e.to_string())?;
+    open_workspace(&app, dir, None)?;
+    Ok(true)
+}
+
+/// Asks where to put a new design, makes that folder from `template`, and opens it. `false` when the person cancels.
+#[tauri::command]
+async fn workspace_create(app: AppHandle, template: String) -> Result<bool, String> {
+    let mut dialog = app.dialog().file().set_directory(michelangelo_shared::documents_dir()).set_file_name("제목 없는 디자인").set_title("새 디자인 만들기");
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win);
+    }
+    let Some(picked) = dialog.blocking_save_file() else { return Ok(false) };
+    let dir = picked.into_path().map_err(|e| e.to_string())?;
+    michelangelo_shared::create_workspace(&dir, &template).map_err(|e| format!("만들지 못했습니다: {e}"))?;
+    open_workspace(&app, dir, None)?;
+    Ok(true)
+}
+
+/// Stores the open design's cover picture (JPEG bytes as the raw request body) for the start screen.
+#[tauri::command]
+fn workspace_save_thumbnail(current: State<Current>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("이미지가 없습니다".into()) };
+    let file = thumbnail_file(&current.get()?.dir);
+    std::fs::create_dir_all(file.parent().expect("thumbnails dir")).map_err(|e| e.to_string())?;
+    michelangelo_shared::atomic_write_bytes(&file, data).map_err(|e| e.to_string())
+}
+
+/// Whether the app was started with `MICHELANGELO_BENCH=1`, which runs the scripted benchmark in perf.ts.
+#[tauri::command]
+fn perf_bench() -> bool {
+    std::env::var_os("MICHELANGELO_BENCH").is_some_and(|v| !v.is_empty() && v != "0")
+}
+
+/// Appends one line of measurements to perf.log in the app's data folder.
+#[tauri::command]
+fn perf_log(line: String) -> Result<(), String> {
+    use std::io::Write;
+    let file = michelangelo_shared::recent::state_dir().join("perf.log");
+    std::fs::create_dir_all(file.parent().expect("state dir")).map_err(|e| e.to_string())?;
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(file).map_err(|e| e.to_string())?;
+    writeln!(f, "{}", line.replace('\n', " ")).map_err(|e| e.to_string())
+}
+
+/// Closes the open design and goes back to the start screen.
+#[tauri::command]
+fn workspace_close(current: State<Current>) {
+    current.0.lock().unwrap().take();
+}
+
+#[tauri::command]
+fn workspace_rename(path: String, name: String) -> Result<(), String> {
+    Recents::default_list().rename(Path::new(&path), &name).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn workspace_forget(path: String) -> Result<(), String> {
+    Recents::default_list().remove(Path::new(&path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn workspace_reveal(app: AppHandle, path: String) -> Result<(), String> {
+    let dir = PathBuf::from(path);
+    let file = michelangelo_shared::design_file(&dir);
+    app.opener().reveal_item_in_dir(if file.exists() { file } else { dir }).map_err(|e| e.to_string())
+}
+
 #[derive(Clone, Serialize)]
 struct ChangedPayload {
     text: String,
@@ -36,15 +205,18 @@ struct ErrorPayload {
 
 /// The design file's text; the editor parses and validates it.
 #[tauri::command]
-fn design_load(ws: State<Workspace>) -> Result<String, String> {
+fn design_load(current: State<Current>) -> Result<String, String> {
+    let ws = current.get()?;
     eprintln!("[michelangelo] editor loaded the design {:.0?} after launch", STARTED.get().map(|t| t.elapsed()).unwrap_or_default());
     ws.sync.load().map_err(|e| format!("파일을 읽을 수 없습니다: {e}"))
 }
 
-/// Saves text the editor has validated and formatted.
+/// Saves text the editor has validated and formatted, sent as the raw UTF-8 request body.
 #[tauri::command]
-fn design_save(ws: State<Workspace>, text: String) -> Result<(), String> {
-    ws.sync.save(&text).map_err(|e| format!("파일을 저장할 수 없습니다: {e}"))
+fn design_save(current: State<Current>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("저장할 내용이 없습니다".into()) };
+    let text = std::str::from_utf8(data).map_err(|e| format!("저장할 내용이 UTF-8이 아닙니다: {e}"))?;
+    current.get()?.sync.save(text).map_err(|e| format!("파일을 저장할 수 없습니다: {e}"))
 }
 
 #[derive(Serialize)]
@@ -54,7 +226,7 @@ struct ExportResult {
 
 #[tauri::command]
 async fn design_export(app: AppHandle, html: String) -> Result<ExportResult, String> {
-    let dir = app.state::<Workspace>().dir.clone();
+    let dir = app.state::<Current>().dir();
     let mut dialog = app.dialog().file().set_directory(&dir).set_file_name("site.html").add_filter("HTML", &["html"]);
     if let Some(win) = app.get_webview_window("main") {
         dialog = dialog.set_parent(&win);
@@ -63,6 +235,52 @@ async fn design_export(app: AppHandle, html: String) -> Result<ExportResult, Str
     let path = picked.into_path().map_err(|e| e.to_string())?;
     std::fs::write(&path, html).map_err(|e| format!("내보내지 못했습니다: {e}"))?;
     Ok(ExportResult { path: Some(path.to_string_lossy().into_owned()) })
+}
+
+/// Saves a file the editor made (Lottie JSON, video, GIF) where the person picks. The bytes are the raw request
+/// body; the suggested name is a percent-encoded `x-file-name` header.
+#[tauri::command]
+async fn design_export_file(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<ExportResult, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("파일 내용이 없습니다".into()) };
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(percent_decode)
+        .filter(|n| !n.is_empty() && !n.contains(['/', '\\']))
+        .unwrap_or_else(|| "motion".into());
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_string()).unwrap_or_default();
+    let dir = app.state::<Current>().dir();
+    let mut dialog = app.dialog().file().set_directory(&dir).set_file_name(&name);
+    if !ext.is_empty() {
+        dialog = dialog.add_filter(ext.to_uppercase(), &[ext.as_str()]);
+    }
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win);
+    }
+    let Some(picked) = dialog.blocking_save_file() else { return Ok(ExportResult { path: None }) };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, data).map_err(|e| format!("저장하지 못했습니다: {e}"))?;
+    Ok(ExportResult { path: Some(path.to_string_lossy().into_owned()) })
+}
+
+/// Decodes `%XX` escapes (UTF-8), as written by `encodeURIComponent`.
+fn percent_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(b) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(b);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// The bundled MCP server: next to the app binary (Contents/MacOS in the bundle, target/<profile> in dev).
@@ -84,18 +302,18 @@ fn quote(s: &str) -> String {
 }
 
 /// Commands that register the bundled MCP server with Claude Code and Codex. It is a native binary, so no Node install is needed.
-pub fn mcp_commands(workspace: &Path, binary: &Path) -> (String, String) {
-    let env = format!("--env MICHELANGELO_DIR={}", quote(&workspace.to_string_lossy()));
+/// Without a folder the server follows the design the app opened last; with one it always edits that folder.
+pub fn mcp_commands(workspace: Option<&Path>, binary: &Path) -> (String, String) {
+    let env = workspace.map(|w| format!("--env MICHELANGELO_DIR={} ", quote(&w.to_string_lossy()))).unwrap_or_default();
     let bin = quote(&binary.to_string_lossy());
-    (format!("claude mcp add --scope user michelangelo {env} -- {bin}"), format!("codex mcp add michelangelo {env} -- {bin}"))
+    (format!("claude mcp add --scope user michelangelo {env}-- {bin}"), format!("codex mcp add michelangelo {env}-- {bin}"))
 }
 
 fn show_mcp_setup(app: &AppHandle) {
-    let dir = app.state::<Workspace>().dir.clone();
-    let (claude, codex) = mcp_commands(&dir, &mcp_binary());
+    let (claude, codex) = mcp_commands(None, &mcp_binary());
     let (copy_claude, copy_codex) = ("Claude Code 명령 복사", "Codex 명령 복사");
     let detail = format!(
-        "터미널에서 아래 명령을 한 번 실행하면 Claude Code나 Codex가 MCP로 이 작업 폴더의 디자인을 읽고 고칠 수 있습니다. 바뀐 내용은 열려 있는 앱에 바로 보입니다.\n\nClaude Code:\n{claude}\n\nCodex:\n{codex}"
+        "터미널에서 아래 명령을 한 번 실행하면 Claude Code나 Codex가 MCP로 지금 열린(마지막으로 연) 디자인을 읽고 고칠 수 있습니다. 바뀐 내용은 열려 있는 앱에 바로 보입니다.\n\nClaude Code:\n{claude}\n\nCodex:\n{codex}"
     );
     let handle = app.clone();
     let mut dialog = app
@@ -133,21 +351,48 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .quit()
         .build()?;
     let file = SubmenuBuilder::new(app, "파일")
+        .item(&MenuItemBuilder::with_id("home", "시작 화면 (새로 만들기·최근 항목)").accelerator("CmdOrCtrl+N").build(app)?)
+        .item(&MenuItemBuilder::with_id("open", "폴더 열기…").accelerator("CmdOrCtrl+O").build(app)?)
+        .separator()
         .item(&MenuItemBuilder::with_id("reveal", "Finder에서 작업 폴더 보기").accelerator("CmdOrCtrl+Shift+R").build(app)?)
         .item(&MenuItemBuilder::with_id("mcp", "Claude·Codex 연결 (MCP)…").build(app)?)
         .separator()
         .close_window()
         .build()?;
     let edit = SubmenuBuilder::new(app, "편집").undo().redo().separator().cut().copy().paste().select_all().build()?;
-    let window = SubmenuBuilder::new(app, "윈도우").minimize().maximize().separator().fullscreen().build()?;
+    let window = SubmenuBuilder::new(app, "윈도우")
+        .minimize()
+        .maximize()
+        .separator()
+        .fullscreen()
+        .separator()
+        .item(&MenuItemBuilder::with_id("perf", "성능 표시").accelerator("CmdOrCtrl+Alt+P").build(app)?)
+        .item(&MenuItemBuilder::with_id("inspector", "웹 인스펙터 (Timelines)").accelerator("CmdOrCtrl+Alt+I").build(app)?)
+        .build()?;
     let menu = MenuBuilder::new(app).items(&[&app_menu, &file, &edit, &window]).build()?;
     app.set_menu(menu)?;
     app.on_menu_event(|app, event| match event.id().as_ref() {
         "reveal" => {
-            let file = app.state::<Workspace>().sync.file().to_path_buf();
-            let _ = app.opener().reveal_item_in_dir(file);
+            if let Ok(ws) = app.state::<Current>().get() {
+                let _ = app.opener().reveal_item_in_dir(ws.sync.file());
+            }
+        }
+        // The editor saves what is pending before it leaves, so these go through the page.
+        id @ ("home" | "open") => {
+            if app.get_webview_window("main").is_none() {
+                let _ = create_window(app);
+            }
+            let _ = app.emit("workspace:menu", id);
         }
         "mcp" => show_mcp_setup(app),
+        "perf" => {
+            let _ = app.emit("perf:toggle", ());
+        }
+        "inspector" => {
+            if let Some(win) = app.get_webview_window("main") {
+                win.open_devtools();
+            }
+        }
         _ => {}
     });
     Ok(())
@@ -177,25 +422,30 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![design_load, design_save, design_export])
+        .manage(Current::default())
+        .invoke_handler(tauri::generate_handler![
+            design_load,
+            design_save,
+            design_export,
+            design_export_file,
+            workspace_current,
+            workspace_recents,
+            workspace_open,
+            workspace_choose,
+            workspace_create,
+            workspace_close,
+            workspace_rename,
+            workspace_forget,
+            workspace_reveal,
+            workspace_save_thumbnail,
+            perf_bench,
+            perf_log
+        ])
         .setup(|app| {
-            let dir = michelangelo_shared::workspace_dir();
-            michelangelo_shared::seed_app(&dir)?;
-            let sync = Arc::new(DesignSync::new(michelangelo_shared::design_file(&dir)));
-            // Remember what is on disk now, so the watcher does not report the seeding write as an external edit.
-            let _ = sync.load();
-            let handle = app.handle().clone();
-            let watcher = sync::watch(sync.clone(), Duration::from_millis(50), move |change| {
-                let _ = match change {
-                    Ok(text) => {
-                        eprintln!("[michelangelo] external change ({} bytes) sent to the editor", text.len());
-                        handle.emit("design:changed", ChangedPayload { text })
-                    }
-                    Err(error) => handle.emit("design:error", ErrorPayload { errors: vec![error] }),
-                };
-            })?;
-            eprintln!("[michelangelo] workspace {}", dir.display());
-            app.manage(Workspace { dir, sync, _watcher: watcher });
+            // A folder named in the environment opens straight away; otherwise the start screen comes first, as in PowerPoint.
+            if let Some(dir) = michelangelo_shared::env_workspace() {
+                open_workspace(app.handle(), dir, None)?;
+            }
             build_menu(app.handle())?;
             create_window(app.handle())?;
             Ok(())
@@ -219,7 +469,10 @@ mod tests {
 
     #[test]
     fn mcp_commands_point_at_the_native_binary() {
-        let (claude, codex) = mcp_commands(Path::new("/Users/me/My \"Docs\"/Michelangelo"), Path::new("/Applications/Michelangelo.app/Contents/MacOS/michelangelo-mcp"));
+        let bin = Path::new("/Applications/Michelangelo.app/Contents/MacOS/michelangelo-mcp");
+        let (follow, _) = mcp_commands(None, bin);
+        assert_eq!(follow, r#"claude mcp add --scope user michelangelo -- "/Applications/Michelangelo.app/Contents/MacOS/michelangelo-mcp""#);
+        let (claude, codex) = mcp_commands(Some(Path::new("/Users/me/My \"Docs\"/Michelangelo")), bin);
         assert_eq!(
             claude,
             r#"claude mcp add --scope user michelangelo --env MICHELANGELO_DIR="/Users/me/My \"Docs\"/Michelangelo" -- "/Applications/Michelangelo.app/Contents/MacOS/michelangelo-mcp""#

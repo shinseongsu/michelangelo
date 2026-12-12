@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, Profiler, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from './Canvas';
 import type { Tool, Viewport } from './Canvas';
 import { detachAll } from './ComponentPanel';
@@ -9,6 +9,7 @@ import type { DesignDoc, DesignNode, VariantValues } from './doc';
 import { Icon } from './Icons';
 import type { IconName } from './Icons';
 import { LayersPanel } from './LayersPanel';
+import { MotionExport, motionTarget } from './MotionExport';
 import { PagesPanel } from './PagesPanel';
 import { exportHtml, sitePages } from './render';
 import { collectComponents, createComponent, DEFAULT_LAYOUT, deleteNodes, editNodes, findContext, isComposite, makeInstance, pageRight, resolveView } from './resolve';
@@ -17,6 +18,12 @@ import type { RuleId, StressOptions, TextLintConfig } from './textCheck';
 import { TextCheckPanel } from './TextCheckPanel';
 import { transport } from './transport';
 import { useDesignDoc } from './useDesignDoc';
+import { isDesktop, workspace } from './workspace';
+import { captureFrame, coverFrame } from './cover';
+import { benchRequested, benchRunning, lastInput, onRender, runBench } from './perf';
+import { isCanvasMoving } from './canvasActivity';
+import { PerfHud } from './PerfHud';
+import { listen } from '@tauri-apps/api/event';
 
 const TOOLS: { tool: Tool; icon: IconName; label: string }[] = [
   { tool: 'move', icon: 'move', label: '이동 (V)' },
@@ -25,11 +32,29 @@ const TOOLS: { tool: Tool; icon: IconName; label: string }[] = [
   { tool: 'ellipse', icon: 'ellipse', label: '원 (O)' },
   { tool: 'text', icon: 'text', label: '텍스트 (T)' },
   { tool: 'image', icon: 'image', label: '이미지 (I)' },
+  { tool: 'video', icon: 'video', label: '비디오' },
+  { tool: 'lottie', icon: 'lottie', label: 'Lottie' },
+  { tool: 'rive', icon: 'rive', label: 'Rive' },
   { tool: 'hand', icon: 'hand', label: '손 (H)' },
 ];
+/**
+ * The side panels re-render only when their own props change, not on every pan, zoom, or hover of the canvas.
+ * Large files have thousands of layer rows, so this keeps moving around the canvas smooth.
+ */
+const LayersPanelMemo = memo(LayersPanel);
+const DesignPanelMemo = memo(DesignPanel);
+const PagesPanelMemo = memo(PagesPanel);
+
+/** A callback that keeps one identity across renders but always runs the latest closure. */
+function useStableCallback<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  const ref = useRef(fn);
+  ref.current = fn;
+  return useCallback((...args: A) => ref.current(...args), []);
+}
+
 const TOOL_KEYS: Record<string, Tool> = { KeyV: 'move', KeyF: 'frame', KeyR: 'rectangle', KeyO: 'ellipse', KeyT: 'text', KeyI: 'image', KeyH: 'hand' };
 
-export function App() {
+export function App({ workspaceName }: { workspaceName?: string } = {}) {
   const { doc, errors, status, store } = useDesignDoc();
   const [selection, setSelection] = useState<string[]>([]);
   const [context, setContext] = useState<string | null>(null);
@@ -42,6 +67,7 @@ export function App() {
   const [textCheck, setTextCheck] = useState<StressOptions | null>(null);
   const [preview, setPreview] = useState<{ html: string; width: string; widths: { label: string; width: string }[] } | null>(null);
   const [notice, setNotice] = useState('');
+  const [motion, setMotion] = useState<{ frame: DesignNode; top: DesignNode } | null>(null);
   const fitted = useRef(false);
   const clipboard = useRef<DesignNode[]>([]);
   // Copying a variant remembers it, so pasting into its set adds a variant there.
@@ -77,14 +103,14 @@ export function App() {
     }
   }, [doc, fit, pageNodes]);
 
-  const switchPage = (id: string) => {
+  const switchPage = useStableCallback((id: string) => {
     if (id === currentPage) return;
     setPageId(id);
     setSelection([]);
     setContext(null);
     setPickedSet(null);
     fitted.current = false;
-  };
+  });
 
   // A layer added to the canvas while another page is open belongs to that page.
   const knownTop = useRef<Set<string> | null>(null);
@@ -124,7 +150,7 @@ export function App() {
   };
 
   /** Adds an instance inside the selected frame, or at the middle of the screen. */
-  const insertInstance = (componentId: string, values?: VariantValues) => {
+  const insertInstance = useStableCallback((componentId: string, values?: VariantValues) => {
     const current = store.get();
     const main = collectComponents(current.nodes).get(componentId);
     if (!main) return;
@@ -137,7 +163,7 @@ export function App() {
     store.commit({ ...current, nodes: insertNodes(current.nodes, intoFrame ? target!.id : null, [instance]) });
     setContext(null);
     setSelection([instance.id]);
-  };
+  });
 
   useEffect(() => {
     if (!notice) return;
@@ -294,7 +320,67 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   });
 
+  // The start screen shows each design's cover frame. It is drawn from the canvas 9 s after the design opens (after
+  // intro animations have played), and again after a minute without edits, while the first canvas page is open.
+  const coverTaken = useRef(false);
+
+  // 성능 표시 (⌥⌘P or the 윈도우 menu), and the scripted benchmark when the app was started with MICHELANGELO_BENCH=1.
+  const [perfHud, setPerfHud] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // In the desktop app the 윈도우 menu owns the shortcut.
+      if (!isDesktop() && e.code === 'KeyP' && e.metaKey && e.altKey) {
+        e.preventDefault();
+        setPerfHud((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    const off = isDesktop() ? listen('perf:toggle', () => setPerfHud((v) => !v)) : undefined;
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      void off?.then((u) => u());
+    };
+  }, []);
+  const benchStarted = useRef(false);
+  useEffect(() => {
+    if (!doc || benchStarted.current) return;
+    benchStarted.current = true;
+    void benchRequested().then((yes) => {
+      // The HUD would take the frames the benchmark is measuring, so it stays off.
+      if (yes) void runBench();
+    });
+  }, [doc]);
+  useEffect(() => {
+    if (!doc || !isDesktop()) return;
+    const timer = window.setTimeout(async () => {
+      // Drawing the cover takes a moment of the main thread, so it waits for a quiet spell: no input for 2 s
+      // and the canvas still. It never runs during the benchmark.
+      if (benchRunning()) return;
+      for (let tries = 0; Date.now() - lastInput() < 2000 || isCanvasMoving(); tries++) {
+        if (tries > 120) return;
+        await new Promise((r) => setTimeout(r, 500));
+      }
+      const current = store.get();
+      const frame = coverFrame(current, resolveView(current, null));
+      if (!frame) return;
+      try {
+        const bytes = await captureFrame(frame);
+        if (!bytes) return;
+        await workspace.saveThumbnail(bytes);
+        coverTaken.current = true;
+      } catch (e) {
+        console.warn('[michelangelo] could not draw the cover picture', e);
+      }
+    }, coverTaken.current ? 60000 : 9000);
+    return () => window.clearTimeout(timer);
+  }, [doc, currentPage, store]);
+
   const active = doc ? findContext(doc.nodes, context) : undefined;
+  const selectedTop = useMemo(() => selection.filter((id) => visible.has(id)), [selection, visible]);
+  const pagesPanel = useMemo(
+    () => (doc ? <PagesPanelMemo doc={doc} store={store} current={currentPage} setCurrent={switchPage} selectedTop={selectedTop} /> : null),
+    [doc, store, currentPage, switchPage, selectedTop],
+  );
   const canvasDoc = useMemo(() => (doc && textCheck ? stressDoc(doc, textCheck) : doc), [doc, textCheck]);
 
   const saveTextLint = (config: TextLintConfig) => store.commit({ ...store.get(), textLint: config } as DesignDoc);
@@ -315,7 +401,14 @@ export function App() {
   return (
     <div className={`app ${window.designApi ? 'native' : ''}`}>
       <header className="topbar">
-        <div className="brand">Michelangelo</div>
+        {workspaceName ? (
+          <button className="brand brand-home" title="시작 화면: 새로 만들기·최근 항목 (⌘N)" onClick={() => void workspace.home()}>
+            <Icon name="frame" size={12} />
+            <span>{workspaceName}</span>
+          </button>
+        ) : (
+          <div className="brand">Michelangelo</div>
+        )}
         {active && (
           <button className={`bp-chip ${active.kind}`} onClick={() => setContext(null)} title={active.kind === 'variant' ? '기본 베리언트로 돌아가기' : '기본 레이아웃으로 돌아가기'}>
             {active.kind === 'variant' ? `${active.owner.name ?? active.owner.id} · ${variantLabel(active.owner, active.entry.id)} 베리언트` : `${active.entry.name} ${active.entry.width}`} 편집 중 <Icon name="close" size={11} />
@@ -325,6 +418,7 @@ export function App() {
         <div className="top-actions">
           <button className="zoom" aria-label="화면에 맞추기" onClick={() => fit(nodesOnPage(store.get(), currentPage))}>{Math.round(viewport.zoom * 100)}%</button>
           <button className={`ghost ${textCheck ? 'on' : ''}`} aria-pressed={Boolean(textCheck)} onClick={() => setTextCheck(textCheck ? null : { fontScale: 1, lengthScale: 1 })}><Icon name="text" size={14} />문구 점검</button>
+          <button className="ghost" title="선택한 프레임을 Lottie·동영상으로" onClick={() => { const t = motionTarget(view, selection, visible, findPath); if (t) setMotion(t); else setNotice('내보낼 프레임이 없습니다'); }}><Icon name="lottie" size={14} />모션</button>
           <button className="ghost" onClick={exportSite}><Icon name="download" size={14} />내보내기</button>
           <button className="primary" onClick={openPreview}><Icon name="play" size={12} />미리보기</button>
         </div>
@@ -336,10 +430,10 @@ export function App() {
         </div>
       )}
       <main>
-        {doc && <LayersPanel doc={doc} store={store} selection={selection} setSelection={setSelection} context={context} setContext={setContext} setHoverId={setHoverId} onInsertInstance={insertInstance} setPickedSet={setPickedSet} visible={visible}
-          pages={<PagesPanel doc={doc} store={store} current={currentPage} setCurrent={switchPage} selectedTop={selection.filter((id) => visible.has(id))} />} />}
+        {doc && <Profiler id="layers" onRender={onRender}><LayersPanelMemo doc={doc} store={store} selection={selection} setSelection={setSelection} context={context} setContext={setContext} setHoverId={setHoverId} onInsertInstance={insertInstance} setPickedSet={setPickedSet} visible={visible}
+          pages={pagesPanel} /></Profiler>}
         <div className="stage-wrap">
-          {canvasDoc && <Canvas doc={canvasDoc} store={store} selection={selection} setSelection={setSelection} context={context} setContext={setContext} tool={tool} setTool={setTool} hoverId={hoverId} setHoverId={setHoverId} viewport={viewport} setViewport={setViewport} pickedSet={pickedSet} setPickedSet={setPickedSet} visible={visible} />}
+          {canvasDoc && <Profiler id="canvas" onRender={onRender}><Canvas doc={canvasDoc} store={store} selection={selection} setSelection={setSelection} context={context} setContext={setContext} tool={tool} setTool={setTool} hoverId={hoverId} setHoverId={setHoverId} viewport={viewport} setViewport={setViewport} pickedSet={pickedSet} setPickedSet={setPickedSet} visible={visible} cull={!textCheck && !motion} /></Profiler>}
           {doc && textCheck && (
             <TextCheckPanel
               doc={doc}
@@ -359,8 +453,12 @@ export function App() {
             ))}
           </div>
         </div>
-        {doc && <DesignPanel doc={doc} store={store} selection={selection} zoom={viewport.zoom} context={context} setContext={setContext} setSelection={setSelection} pickedSet={pickedSet} />}
+        {doc && <Profiler id="design" onRender={onRender}><DesignPanelMemo doc={doc} store={store} selection={selection} zoom={viewport.zoom} context={context} setContext={setContext} setSelection={setSelection} pickedSet={pickedSet} /></Profiler>}
       </main>
+      {perfHud && <PerfHud onClose={() => setPerfHud(false)} />}
+      {motion && doc && (
+        <MotionExport doc={doc} frame={motion.frame} top={motion.top} page={currentPage} store={store} onClose={() => setMotion(null)} onNotice={setNotice} />
+      )}
       {preview && (
         <div className="preview" role="dialog" aria-label="미리보기">
           <div className="preview-bar">

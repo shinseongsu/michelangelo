@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { AddButton, ColorField, NumberField, RemoveButton, Section } from './fields';
 import { InteractionTab, PositionControls } from './InteractionPanel';
+import { MediaSection, SourceField } from './MediaPanel';
 import { BindButton, InstanceSection, MainSection, ownerMain } from './ComponentPanel';
 import type { PanelCtx } from './ComponentPanel';
 import { isComponentSet, valuesLabel, variantLabel, variantProps } from './components';
@@ -300,9 +301,10 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
           )}
           {node.type === 'image' && (
             <Section title="이미지">
-              <input className="text-input" aria-label="이미지 URL" value={node.src ?? ''} onChange={(e) => patch({ src: e.target.value })} />
+              <SourceField node={node} onChange={(src) => patch({ src })} />
             </Section>
           )}
+          <MediaSection node={node} patch={patch} />
           {node.type !== 'image' && (
             <Section title="채우기" action={fill === undefined ? <AddButton label="채우기 추가" onClick={() => setStyle(fillKey, '#d9d9d9')} /> : <RemoveButton label="채우기 제거" onClick={() => setStyle(fillKey, undefined)} />}>
               {fill !== undefined && <ColorField label="채우기" value={String(fill)} onChange={(v) => setStyle(fillKey, v)} />}

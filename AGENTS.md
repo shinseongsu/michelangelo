@@ -15,12 +15,13 @@ Each node:
 | Field | Type | Notes |
 | --- | --- | --- |
 | `id` | string | Required and unique across the whole document |
-| `type` | `frame`, `rectangle`, `ellipse`, `text`, `image`, `instance` | Required. `instance` is described under Components |
+| `type` | `frame`, `rectangle`, `ellipse`, `text`, `image`, `video`, `lottie`, `rive`, `instance` | Required. `instance` is described under Components; media layers under Video, Lottie, and Rive |
 | `name` | string | Label shown in the layers panel |
 | `x`, `y`, `width`, `height` | number | Required, in pixels. Top-level nodes use canvas coordinates; others are relative to the parent |
 | `style` | object | React inline style values, such as `background`, `color`, `fontSize`, `fontWeight`, `borderRadius`, `boxShadow`, `border` |
 | `text` | string | Content of a `text` node |
-| `src` | string | `https:` or `data:image/` URL of an `image` node |
+| `src` | string | `https:` or `data:image/` URL of an `image` node (animated APNG, GIF, and WebP play as is), or the file of a media layer |
+| `media` | object | Playback of a `video`, `lottie`, or `rive` layer; see Video, Lottie, and Rive |
 | `children` | node array | `frame` nodes, and `instance` nodes for slot content (see Slots) |
 | `layout` | object | Makes a `frame` an auto layout stack: `{ "direction": "row" or "column", "gap": 16, "padding": 16, "align": "start", "justify": "start" }`. `align` is `start`, `center`, or `end`; `justify` also allows `between` |
 | `widthMode`, `heightMode` | `fixed`, `hug`, `fill` | `fill` works inside a stack. `hug` works on stacks and text |
@@ -29,6 +30,30 @@ Each node:
 | `hover`, `press` | object | While the pointer is over / pressing the layer: `{ "scale": 1.05, "y": -2, "opacity": 0.9, "background": "#222222" }` |
 | `appear` | object | `{ "trigger": "load", "preset": "slideUp" }`; the values are the starting state. See Interactions and motion |
 | `position`, `pin` | string, object | `sticky`, `fixed`, `absolute`, or `relative` instead of the automatic position; see Interactions and motion |
+
+## Video, Lottie, and Rive
+
+Like Framer's Video, Lottie, and Rive components, these layers play on the canvas, in the preview, and in the exported site.
+
+```json
+{ "id": "hero-video", "type": "video", "x": 0, "y": 0, "width": 640, "height": 360, "src": "https://example.com/hero.mp4", "media": { "poster": "https://example.com/hero.jpg" } }
+{ "id": "hero-lottie", "type": "lottie", "x": 0, "y": 0, "width": 200, "height": 200, "src": "https://example.com/spinner.json", "media": { "speed": 1.5 } }
+{ "id": "hero-rive", "type": "rive", "x": 0, "y": 0, "width": 400, "height": 300, "src": "https://example.com/car.riv", "media": { "stateMachine": "State Machine 1" } }
+```
+
+| Type | `src` | `media` fields |
+| --- | --- | --- |
+| `video` | `https:` or `data:video/` (MP4, WebM) | `autoplay`, `loop`, `muted`, `controls`, `fit`, `speed`, `poster` |
+| `lottie` | `https:` or `data:application/json` (Lottie JSON; convert `.lottie` files to JSON) | `autoplay`, `loop`, `fit`, `speed` |
+| `rive` | `https:` or `data:application/octet-stream` (`.riv`) | `autoplay`, `fit`, `artboard`, `stateMachine`, `animation` |
+
+- Everything in `media` is optional: media plays on its own, loops, and video is muted (browsers autoplay only muted video). `controls` defaults to `false`, `speed` to `1`.
+- `fit` is `cover`, `contain`, or `fill`; it defaults to `cover` for video and `contain` for Lottie and Rive.
+- Rive plays the file's default artboard and animation unless `artboard`, `stateMachine`, or `animation` names one. A state machine reacts to the pointer as in the Rive editor.
+- `media` is the same in every breakpoint and variant; change it on the main component, not an instance.
+- The exported site loads the Lottie and Rive players from jsDelivr only on pages that use them. Lottie uses the light player, which ignores expressions.
+- Embedded `data:` files make `page.json` and the site heavy; prefer `https:` URLs for anything over a few MB.
+- Reduced motion pauses autoplay, as with other motion.
 
 ## Canvas pages
 

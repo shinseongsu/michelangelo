@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DesignDoc } from './doc';
 import { transport } from './transport';
+import { setBeforeLeave } from './workspace';
 
 export interface Store {
   get(): DesignDoc;
@@ -11,6 +12,8 @@ export interface Store {
   /** Shows an in-progress drag without saving it. */
   preview(next: DesignDoc): void;
   save(): void;
+  /** Writes a save that is still waiting, and resolves once the file holds the latest edit. */
+  flush(): Promise<void>;
   undo(): void;
   redo(): void;
 }
@@ -29,6 +32,8 @@ export function useDesignDoc() {
     let current: DesignDoc | null = null;
     let lastEditAt = 0;
     let timer: number | undefined;
+    let waiting = false;
+    let writing: Promise<void> = Promise.resolve();
     const past: DesignDoc[] = [];
     let future: DesignDoc[] = [];
     // While someone else's edit has left the file invalid, saving would overwrite their work.
@@ -44,19 +49,25 @@ export function useDesignDoc() {
       if (past.length > 200) past.shift();
       future = [];
     };
+    const write = async () => {
+      waiting = false;
+      if (!current) return;
+      const result = await transport.save(current);
+      setStatus(result.errors.length ? '저장 실패' : '저장됨');
+      // A successful save replaces an invalid file, so its error no longer applies.
+      setErrors(result.errors.length ? [`저장하지 못했습니다. 이 상태로 종료하면 변경 내용이 사라집니다.`, ...result.errors] : []);
+    };
     const save = () => {
       window.clearTimeout(timer);
+      waiting = false;
       setStatus('저장 중');
       if (fileInvalid) {
         setStatus('파일이 고쳐질 때까지 저장 보류');
         return;
       }
-      timer = window.setTimeout(async () => {
-        if (!current) return;
-        const result = await transport.save(current);
-        setStatus(result.errors.length ? '저장 실패' : '저장됨');
-        // A successful save replaces an invalid file, so its error no longer applies.
-        setErrors(result.errors.length ? [`저장하지 못했습니다. 이 상태로 종료하면 변경 내용이 사라집니다.`, ...result.errors] : []);
+      waiting = true;
+      timer = window.setTimeout(() => {
+        writing = writing.then(write);
       }, 250);
     };
     const travel = (from: DesignDoc[], to: DesignDoc[]) => {
@@ -71,6 +82,7 @@ export function useDesignDoc() {
     externalRef.current = (next) => {
       // The file is the source of truth: an external edit replaces any unsaved local change.
       window.clearTimeout(timer);
+      waiting = false;
       fileInvalid = false;
       record();
       lastEditAt = 0;
@@ -80,6 +92,7 @@ export function useDesignDoc() {
     };
     invalidRef.current = (errors) => {
       window.clearTimeout(timer);
+      waiting = false;
       fileInvalid = true;
       setErrors(errors);
       setStatus('파일 오류');
@@ -98,10 +111,19 @@ export function useDesignDoc() {
       },
       preview: show,
       save,
+      async flush() {
+        if (waiting) {
+          window.clearTimeout(timer);
+          writing = writing.then(write);
+        }
+        await writing;
+      },
       undo: () => travel(past, future),
       redo: () => travel(future, past),
     };
   }
+
+  useEffect(() => setBeforeLeave(() => storeRef.current!.flush()), []);
 
   useEffect(() => {
     transport.load().then(({ doc: loaded, errors: loadErrors }) => {

@@ -2,6 +2,8 @@ import type { CSSProperties } from 'react';
 import { collectComponents, expand, makeInstance } from './resolve';
 import type { DesignDoc, DesignNode, VariantValues } from './doc';
 import { nodeCss } from './render';
+import { isMedia } from './media';
+import { MediaPlayer } from './MediaPlayer';
 
 /** Draws layers without canvas ids, so pickers and popovers never take part in canvas hit tests. */
 function StaticNode({ node, parent }: { node: DesignNode; parent?: DesignNode }) {
@@ -9,6 +11,7 @@ function StaticNode({ node, parent }: { node: DesignNode; parent?: DesignNode })
     <div style={nodeCss(node, parent) as CSSProperties}>
       {node.type === 'text' && node.text}
       {node.type === 'image' && <img src={node.src} alt="" draggable={false} className="fill" />}
+      {isMedia(node.type) && <MediaPlayer node={node} still />}
       {node.children?.map((child) => <StaticNode key={child.id} node={child} parent={node} />)}
     </div>
   );

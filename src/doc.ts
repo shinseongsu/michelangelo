@@ -1,7 +1,8 @@
+import { mediaErrors } from './media';
 import { motionErrors, pageTransitionErrors } from './motion';
 import type { APPEAR_PRESETS, APPEAR_TRIGGERS, INTERACTION_TRIGGERS, PAGE_TRANSITIONS } from './motion';
 
-export type NodeType = 'frame' | 'rectangle' | 'ellipse' | 'text' | 'image' | 'instance';
+export type NodeType = 'frame' | 'rectangle' | 'ellipse' | 'text' | 'image' | 'video' | 'lottie' | 'rive' | 'instance';
 export type Sizing = 'fixed' | 'hug' | 'fill';
 
 export interface Layout {
@@ -173,6 +174,28 @@ export interface StateMachine {
   moves: { ix: Interaction; go: Record<number, number> }[];
 }
 
+/**
+ * Playback of a `video`, `lottie`, or `rive` layer. Everything is optional: media plays on its own, loops, and is muted.
+ * `fit` defaults to `cover` for video and `contain` for Lottie and Rive.
+ */
+export interface Media {
+  autoplay?: boolean;
+  loop?: boolean;
+  /** Video only. Browsers play video on their own only when it is muted. */
+  muted?: boolean;
+  /** Video only: the browser's play/pause bar. */
+  controls?: boolean;
+  fit?: 'cover' | 'contain' | 'fill';
+  /** Video and Lottie: playback rate. */
+  speed?: number;
+  /** Video only: image shown before it plays. */
+  poster?: string;
+  /** Rive only: the artboard, state machine, or animation to play; the file's defaults when unset. */
+  artboard?: string;
+  stateMachine?: string;
+  animation?: string;
+}
+
 /** Values that replace a node's own in one breakpoint or one component instance. `null` removes a value. */
 export interface NodeOverride {
   x?: number;
@@ -243,6 +266,8 @@ export interface DesignNode {
   style?: Record<string, string | number>;
   text?: string;
   src?: string;
+  /** For `video`, `lottie`, and `rive` layers: how they play. */
+  media?: Media;
   children?: DesignNode[];
   hidden?: boolean;
   locked?: boolean;
@@ -341,7 +366,7 @@ export function nodesOnPage(doc: DesignDoc, pageId: string): DesignNode[] {
   return doc.nodes.filter((n) => pageOf(doc, n) === pageId);
 }
 
-const TYPES: NodeType[] = ['frame', 'rectangle', 'ellipse', 'text', 'image', 'instance'];
+const TYPES: NodeType[] = ['frame', 'rectangle', 'ellipse', 'text', 'image', 'video', 'lottie', 'rive', 'instance'];
 const isNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
 const isObject = (v: unknown) => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -469,6 +494,7 @@ export function validateDoc(value: unknown): string[] {
     if (node.slot !== undefined && typeof node.slot !== 'string') errors.push(`${where}: slot은 문자열이어야 합니다`);
     if (node.description !== undefined && typeof node.description !== 'string') errors.push(`${where}: description은 문자열이어야 합니다`);
     errors.push(...motionErrors(node, where, topLevel));
+    errors.push(...mediaErrors(node, where));
     if (node.type === 'instance') instances.push({ node, where });
     else if (node.expose !== undefined) errors.push(`${where}: expose는 instance에만 쓸 수 있습니다`);
     if (node.component) {

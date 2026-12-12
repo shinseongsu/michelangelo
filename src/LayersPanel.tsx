@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent, MutableRefObject, ReactNode } from 'react';
 import { isComponentSet, mainValues, variantProps } from './components';
 import { findNode, findPath, moveNode, parentOf, updateNodes } from './doc';
@@ -154,6 +154,11 @@ const LayerRow = memo(function LayerRow({ node, depth, open, hasKids, active, dr
   );
 });
 
+/** Matches `.layer` height in styles.css. */
+const ROW_HEIGHT = 28;
+/** Rows drawn above and below the visible ones, so fast scrolling does not show gaps. */
+const OVERSCAN = 20;
+
 export function LayersPanel({ doc, store, selection, setSelection, context, setContext, setHoverId, onInsertInstance, setPickedSet, visible, pages }: Props) {
   const [asset, setAsset] = useState<{ id: string; top: number } | null>(null);
   const [tab, setTab] = useState<'layers' | 'assets'>('layers');
@@ -212,37 +217,98 @@ export function LayersPanel({ doc, store, selection, setSelection, context, setC
   };
   const dropRef = useRef(drop);
   dropRef.current = drop;
-  const rows = (nodes: DesignNode[], parent: DesignNode | undefined, depth: number, out: ReactNode[]) => {
-    const ordered = parent?.layout ? nodes : [...nodes].reverse();
-    for (const node of ordered) {
-      const open = selectedPath.has(node.id) || (node.instanceOf !== undefined ? toggled.has(node.id) : !toggled.has(node.id));
-      const hasKids = Boolean(node.children?.length);
-      out.push(
-        <LayerRow
-          key={node.id}
-          node={node}
-          depth={depth}
-          open={open}
-          hasKids={hasKids}
-          active={selection.includes(node.id)}
-          dropWhere={drop?.id === node.id ? drop.where : null}
-          renaming={renaming === node.id}
-          actions={actions}
-        />,
-      );
-      if (hasKids && open) rows(node.children!, node, depth + 1, out);
-    }
+  // The tree as a flat list of rows. Only the rows near the panel's scroll position are put in the DOM: a page
+  // can have tens of thousands of layers, and drawing them all made switching pages and selecting slow.
+  const items = useMemo(() => {
+    const out: { node: DesignNode; depth: number; open: boolean; hasKids: boolean }[] = [];
+    const walk = (nodes: DesignNode[], parent: DesignNode | undefined, depth: number) => {
+      const ordered = parent?.layout ? nodes : [...nodes].reverse();
+      for (const node of ordered) {
+        const open = selectedPath.has(node.id) || (node.instanceOf !== undefined ? toggled.has(node.id) : !toggled.has(node.id));
+        const hasKids = Boolean(node.children?.length);
+        out.push({ node, depth, open, hasKids });
+        if (hasKids && open) walk(node.children!, node, depth + 1);
+      }
+    };
+    walk(view.filter((n) => visible.has(n.id)), undefined, 0);
     return out;
-  };
+  }, [view, visible, selectedPath, toggled]);
+
+  const panelRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [range, setRange] = useState({ start: 0, end: 60 });
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const list = listRef.current;
+      if (!list) return;
+      const top = list.getBoundingClientRect().top - panel.getBoundingClientRect().top;
+      const start = Math.max(0, Math.floor(-top / ROW_HEIGHT) - OVERSCAN);
+      const end = Math.ceil((panel.clientHeight - top) / ROW_HEIGHT) + OVERSCAN;
+      setRange((r) => (r.start === start && r.end === end ? r : { start, end }));
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    update();
+    panel.addEventListener('scroll', schedule, { passive: true });
+    const ro = new ResizeObserver(schedule);
+    ro.observe(panel);
+    return () => {
+      panel.removeEventListener('scroll', schedule);
+      ro.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [tab]);
+
+  // Selecting a layer on the canvas scrolls its row into view, as long rows lists are only partly drawn.
+  const lastSelected = selection.at(-1);
+  useEffect(() => {
+    const panel = panelRef.current;
+    const list = listRef.current;
+    if (!panel || !list || !lastSelected) return;
+    const i = items.findIndex((it) => it.node.id === lastSelected);
+    if (i < 0) return;
+    const listTop = list.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop;
+    const rowTop = listTop + i * ROW_HEIGHT;
+    if (rowTop < panel.scrollTop || rowTop + ROW_HEIGHT > panel.scrollTop + panel.clientHeight) {
+      panel.scrollTop = rowTop - panel.clientHeight / 3;
+    }
+    // Only when the selection changes, not on every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lastSelected]);
+
+  const start = Math.min(range.start, items.length);
+  const end = Math.min(Math.max(range.end, start), items.length);
+  const rows = items.slice(start, end).map(({ node, depth, open, hasKids }) => (
+    <LayerRow
+      key={node.id}
+      node={node}
+      depth={depth}
+      open={open}
+      hasKids={hasKids}
+      active={selection.includes(node.id)}
+      dropWhere={drop?.id === node.id ? drop.where : null}
+      renaming={renaming === node.id}
+      actions={actions}
+    />
+  ));
 
   return (
-    <aside className="panel left">
+    <aside className="panel left" ref={panelRef}>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'layers'} className={tab === 'layers' ? 'active' : ''} onClick={() => setTab('layers')}>레이어</button>
         <button role="tab" aria-selected={tab === 'assets'} className={tab === 'assets' ? 'active' : ''} onClick={() => setTab('assets')}>에셋</button>
       </div>
       {tab === 'layers' && pages}
-      {tab === 'layers' && <div className="layers">{rows(view.filter((n) => visible.has(n.id)), undefined, 0, [])}</div>}
+      {tab === 'layers' && (
+        <div className="layers" ref={listRef} style={{ paddingTop: start * ROW_HEIGHT, paddingBottom: (items.length - end) * ROW_HEIGHT }}>
+          {rows}
+        </div>
+      )}
       {tab === 'assets' && (
         <div className="assets">
           <div className="assets-title">컴포넌트</div>

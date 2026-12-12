@@ -3,6 +3,7 @@ import { APPEAR_TRIGGERS, appearFrom, appearTiming, cleanValues, LEGACY_HOVER, P
 import type { Timing } from './motion';
 import { breakpointView, expand } from './resolve';
 import { RUNTIME } from './runtime';
+import { isMedia, lottieAspect, mediaOptions, mediaSrc } from './media';
 
 export type Css = Record<string, string | number>;
 
@@ -48,7 +49,7 @@ export function nodeCss(node: DesignNode, parent?: DesignNode, site = false): Cs
   if (node.layout) Object.assign(css, layoutCss(node.layout));
   if (node.type === 'ellipse') css.borderRadius = '50%';
   if (node.type === 'text') css.whiteSpace = width === 'hug' ? 'pre' : 'pre-wrap';
-  if (node.type === 'image') css.overflow = 'hidden';
+  if (node.type === 'image' || isMedia(node.type)) css.overflow = 'hidden';
   if (node.hidden) css.display = 'none';
   return css;
 }
@@ -194,7 +195,13 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
   const pages = sitePages(all);
   const baseRules: string[] = [];
   const mediaRules = new Map<string, string[]>();
-  const imageIndex = new Map<string, number>();
+  // Embedded files (images, videos, animations) are written once and shared, so one reused by many instances does not repeat.
+  const assetIndex = new Map<string, number>();
+  const asset = (src: string) => {
+    let index = assetIndex.get(src);
+    if (index === undefined) assetIndex.set(src, (index = assetIndex.size));
+    return index;
+  };
   let counter = 0;
 
   const renderNode = (node: DesignNode, parent: DesignNode | undefined, variants: MediaView[], scoped: ScopedView[], insideLink: boolean, kind: 'page' | 'overlay' | 'layer'): string => {
@@ -331,12 +338,27 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
     if (node.type === 'image') {
       const src = safeUrl(node.src, /^(https?:|data:image\/)/i) ?? '';
       const style = 'display:block;width:100%;height:100%;object-fit:cover';
-      // Embedded images are written once and shared, so a picture reused by many instances does not repeat in the file.
-      if (src.startsWith('data:')) {
-        let index = imageIndex.get(src);
-        if (index === undefined) imageIndex.set(src, (index = imageIndex.size));
-        content = `<img data-img="${index}" alt="${escapeHtml(node.name ?? '')}" style="${style}">`;
-      } else content = `<img src="${escapeHtml(src)}" alt="${escapeHtml(node.name ?? '')}" style="${style}">`;
+      const from = src.startsWith('data:') ? `data-asset="${asset(src)}"` : `src="${escapeHtml(src)}"`;
+      content = `<img ${from} alt="${escapeHtml(node.name ?? '')}" style="${style}">`;
+    }
+    if (isMedia(node.type)) {
+      const src = mediaSrc(node);
+      const o = mediaOptions(node);
+      const fill = 'display:block;width:100%;height:100%';
+      const where = src && (src.startsWith('data:') ? { a: asset(src) } : { src });
+      if (!where) content = '';
+      else if (node.type === 'video') {
+        const from = 'a' in where ? `data-asset="${where.a}"` : `src="${escapeHtml(where.src)}"`;
+        const flags = [o.autoplay && 'autoplay', o.loop && 'loop', o.muted && 'muted', o.controls && 'controls', 'playsinline'].filter(Boolean).join(' ');
+        const poster = o.poster ? ` poster="${escapeHtml(o.poster)}"` : '';
+        const rate = o.speed !== 1 ? ` data-rate="${o.speed}"` : '';
+        content = `<video ${from} ${flags}${poster}${rate} preload="auto" aria-label="${escapeHtml(node.name ?? '')}" style="${fill};object-fit:${o.fit}"></video>`;
+      } else if (node.type === 'lottie') {
+        content = `<div ${dataAttr('lottie', { ...where, auto: o.autoplay, loop: o.loop, speed: o.speed, par: lottieAspect(o.fit) })} role="img" aria-label="${escapeHtml(node.name ?? '')}" style="${fill}"></div>`;
+      } else {
+        const rive = { ...where, auto: o.autoplay, fit: o.fit, ...(o.artboard && { ab: o.artboard }), ...(o.stateMachine && { sm: o.stateMachine }), ...(o.animation && { an: o.animation }) };
+        content = `<canvas ${dataAttr('rive', rive)} role="img" aria-label="${escapeHtml(node.name ?? '')}" style="${fill}"></canvas>`;
+      }
     }
     return `<${tag} ${attrs.join(' ')}>${content}</${tag}>`;
   };
@@ -372,7 +394,7 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
 </head><body data-start="${escapeHtml(start)}" data-rm="${reduced}">
 ${body}
 ${overlayHtml}
-${imageIndex.size ? `<script>(()=>{const I=${JSON.stringify([...imageIndex.keys()]).replace(/<\//g, '<\\/')};document.querySelectorAll('img[data-img]').forEach((e)=>{e.src=I[+e.dataset.img]})})()</script>` : ''}
+${assetIndex.size ? `<script>(()=>{const A=window.__assets=${JSON.stringify([...assetIndex.keys()]).replace(/<\//g, '<\\/')};document.querySelectorAll('[data-asset]').forEach((e)=>{e.src=A[+e.dataset.asset]})})()</script>` : ''}
 <script>${RUNTIME}</script></body></html>`;
 }
 

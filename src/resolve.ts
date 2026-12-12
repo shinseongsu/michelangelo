@@ -22,9 +22,9 @@ const MOTION_FIELDS = [
   'link', 'hover', 'press', 'appear', 'loop', 'scrollTransform', 'scrollSpeed', 'ticker', 'textEffect', 'position', 'pin',
   'scrollSection', 'overlay', 'pageTransition', 'interactions', 'transition',
 ] as const;
-const SHARED_KEYS = ['text', 'src', 'name', 'locked', ...MOTION_FIELDS] as const;
+const SHARED_KEYS = ['text', 'src', 'media', 'name', 'locked', ...MOTION_FIELDS] as const;
 // A variant may change content too, so only these stay the same in every variant.
-const VARIANT_SHARED_KEYS = ['name', 'locked', ...MOTION_FIELDS] as const;
+const VARIANT_SHARED_KEYS = ['name', 'locked', 'media', ...MOTION_FIELDS] as const;
 /** What an instance takes from its main unless it sets its own. */
 const INHERITED = ['link', 'hover', 'press', 'appear', 'loop', 'scrollTransform', 'scrollSpeed', 'ticker', 'position', 'pin', 'scrollSection', 'transition'] as const;
 type Key = (typeof INSTANCE_KEYS)[number] | (typeof SHARED_KEYS)[number];
@@ -79,11 +79,24 @@ function merge(existing: NodeOverride | undefined, d: Diff): NodeOverride {
   return out;
 }
 
-export function collectComponents(nodes: DesignNode[], into = new Map<string, DesignNode>()) {
-  for (const node of nodes) {
-    if (node.component) into.set(node.id, node);
-    if (node.children) collectComponents(node.children, into);
-  }
+const componentLists = new WeakMap<DesignNode[], Map<string, DesignNode>>();
+
+/**
+ * Every main component by id. Cached per layer list: large files have tens of thousands of layers, and this
+ * is asked for on every render. Edits make a new list, so the cache never goes stale. Callers only read the map.
+ */
+export function collectComponents(nodes: DesignNode[]): Map<string, DesignNode> {
+  const hit = componentLists.get(nodes);
+  if (hit) return hit;
+  const into = new Map<string, DesignNode>();
+  const walk = (list: DesignNode[]) => {
+    for (const node of list) {
+      if (node.component) into.set(node.id, node);
+      if (node.children) walk(node.children);
+    }
+  };
+  walk(nodes);
+  componentLists.set(nodes, into);
   return into;
 }
 

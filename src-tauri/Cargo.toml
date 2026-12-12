@@ -18,7 +18,8 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 michelangelo-shared = { path = "shared" }
-tauri = { version = "2", features = [] }
+# devtools: Safari Web Inspector (Timelines) for the shipped app, from 윈도우 > 웹 인스펙터.
+tauri = { version = "2", features = ["devtools"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-opener = "2"

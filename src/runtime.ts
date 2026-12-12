@@ -6,7 +6,11 @@
  * - Overlays: `[data-overlay]` elements opened by `data-open` links or tap interactions.
  * - Variant interactions: `[data-ix]` instance roots hold their state in `data-v`; CSS keyed by it does the rest.
  * - Effects: `data-appear`, `data-loop`, `data-st` (scroll transform), `data-ss` (scroll speed), `data-ticker`, `data-te` (text).
+ * - Media: `<video>` plays itself; `data-lottie` and `data-rive` layers load a pinned player from a CDN when a page has one.
+ *   Their files are only fetched as data: Lottie uses the light build, which does not run expressions.
  */
+import { LOTTIE_URL, RIVE_URL, RIVE_WASM_URL } from './media';
+
 export const RUNTIME = String.raw`(function () {
 'use strict';
 var body = document.body;
@@ -391,6 +395,51 @@ addEventListener('scroll', function () {
   requestAnimationFrame(function () { ticking = false; scrub(); scrollDirection(); scrollInteractions(); });
 }, { passive: true });
 addEventListener('resize', scrub);
+
+/* ---- media: video speed, Lottie and Rive players ---- */
+var libs = {};
+function lib(url, name, cb) {
+  if (window[name]) return cb(window[name]);
+  var l = libs[url];
+  if (!l) {
+    l = libs[url] = [];
+    var s = document.createElement('script');
+    s.src = url; s.async = true; s.crossOrigin = 'anonymous';
+    s.onload = function () { l.forEach(function (f) { if (window[name]) f(window[name]); }); };
+    document.head.appendChild(s);
+  }
+  l.push(cb);
+}
+function fileOf(o) { return o.a != null ? (window.__assets || [])[o.a] : o.src; }
+each(document.querySelectorAll('video'), function (v) {
+  if (v.dataset.rate) v.playbackRate = +v.dataset.rate || 1;
+  if (reduced && v.autoplay) { v.autoplay = false; v.pause(); }
+});
+each(document.querySelectorAll('[data-lottie]'), function (el) {
+  var o = data(el, 'lottie');
+  if (!o || !fileOf(o)) return;
+  lib('${LOTTIE_URL}', 'lottie', function (L) {
+    fetch(fileOf(o)).then(function (r) { return r.json(); }).then(function (json) {
+      var a = L.loadAnimation({ container: el, renderer: 'svg', loop: o.loop, autoplay: o.auto && !reduced, animationData: json, rendererSettings: { preserveAspectRatio: o.par } });
+      a.setSpeed(o.speed || 1);
+    }).catch(function () {});
+  });
+});
+each(document.querySelectorAll('canvas[data-rive]'), function (el) {
+  var o = data(el, 'rive');
+  if (!o || !fileOf(o)) return;
+  lib('${RIVE_URL}', 'rive', function (R) {
+    R.RuntimeLoader.setWasmUrl('${RIVE_WASM_URL}');
+    fetch(fileOf(o)).then(function (r) { return r.arrayBuffer(); }).then(function (buf) {
+      var r = new R.Rive({
+        canvas: el, buffer: buf, artboard: o.ab, stateMachines: o.sm, animations: o.an, autoplay: o.auto && !reduced,
+        layout: new R.Layout({ fit: o.fit, alignment: 'center' }),
+        onLoad: function () { r.resizeDrawingSurfaceToCanvas(); }
+      });
+      if (window.ResizeObserver) new ResizeObserver(function () { r.resizeDrawingSurfaceToCanvas(); }).observe(el);
+    }).catch(function () {});
+  });
+});
 
 var hash = '';
 try { hash = decodeURIComponent(location.hash.slice(1)); } catch (e) {}

@@ -21,6 +21,8 @@ interface DesignTransport {
   load(): Promise<LoadResult>;
   save(doc: DesignDoc): Promise<{ errors: string[] }>;
   exportHtml(html: string): Promise<{ path?: string }>;
+  /** Asks where to save a file (Lottie JSON, video, GIF) and writes it; no path when the person cancels. */
+  exportFile(name: string, data: Uint8Array, mime: string): Promise<{ path?: string; error?: string }>;
   onUpdate(handler: (payload: UpdatePayload) => void): () => void;
   onError(handler: (payload: ErrorPayload) => void): () => void;
 }
@@ -63,6 +65,14 @@ const devServer: DesignTransport = {
     URL.revokeObjectURL(a.href);
     return { path: 'site.html' };
   },
+  async exportFile(name, data, mime) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data as BlobPart], { type: mime }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return { path: name };
+  },
   onUpdate: (handler) => hotListener('design:update', handler),
   onError: (handler) => hotListener('design:error', handler),
 };
@@ -75,23 +85,23 @@ function tauriListener<T>(event: string, handler: (payload: T) => void) {
 
 let worker: Worker | undefined;
 let nextId = 0;
-const pending = new Map<number, (result: { text?: string; errors: string[] }) => void>();
+const pending = new Map<number, (result: { bytes?: Uint8Array; errors: string[] }) => void>();
 
 /**
  * Validates and formats a save in a worker. Only the compact stringify stays on the main thread; if
  * workers are unavailable it falls back to doing everything here.
  */
-function serialize(value: DesignDoc): Promise<{ text?: string; errors: string[] }> {
+function serialize(value: DesignDoc): Promise<{ bytes?: Uint8Array; errors: string[] }> {
   const compact = JSON.stringify(value);
   try {
     worker ??= new Worker(new URL('./saveWorker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (e: MessageEvent<{ id: number; text?: string; errors: string[] }>) => {
+    worker.onmessage = (e: MessageEvent<{ id: number; bytes?: Uint8Array; errors: string[] }>) => {
       pending.get(e.data.id)?.(e.data);
       pending.delete(e.data.id);
     };
   } catch {
     const { doc, errors } = parseDoc(compact);
-    return Promise.resolve(doc ? { text: `${JSON.stringify(doc, null, 2)}\n`, errors } : { errors });
+    return Promise.resolve(doc ? { bytes: new TextEncoder().encode(`${JSON.stringify(doc, null, 2)}\n`), errors } : { errors });
   }
   const id = nextId++;
   return new Promise((resolve) => {
@@ -113,10 +123,11 @@ const tauri: DesignTransport = {
     }
   },
   async save(value) {
-    const { text, errors } = await serialize(value);
-    if (!text) return { errors };
+    const { bytes, errors } = await serialize(value);
+    if (!bytes) return { errors };
     try {
-      await invoke('design_save', { text });
+      // The bytes go as the raw request body; a JSON argument would escape and copy the whole file again.
+      await invoke('design_save', bytes);
       return { errors: [] };
     } catch (e) {
       return { errors: [String(e)] };
@@ -128,6 +139,15 @@ const tauri: DesignTransport = {
       return path ? { path } : {};
     } catch (e) {
       return {};
+    }
+  },
+  async exportFile(name, data) {
+    try {
+      // The bytes go as the raw request body, not as a JSON array of numbers.
+      const { path } = await invoke<{ path: string | null }>('design_export_file', data, { headers: { 'x-file-name': encodeURIComponent(name) } });
+      return path ? { path } : {};
+    } catch (e) {
+      return { error: String(e) };
     }
   },
   onUpdate: (handler) =>
@@ -155,7 +175,7 @@ const tauri: DesignTransport = {
 function dragByTopBars() {
   const bar = (e: MouseEvent) => {
     const target = e.target as Element | null;
-    if (e.button !== 0 || !target?.closest('.topbar, .preview-bar')) return false;
+    if (e.button !== 0 || !target?.closest('.topbar, .preview-bar, .launcher-top')) return false;
     return !target.closest('button, input, select, textarea, a, label, [contenteditable], .bp-chip');
   };
   document.addEventListener('mousedown', (e) => {
