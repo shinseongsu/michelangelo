@@ -58,16 +58,23 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
 
   useEffect(() => setStage(document.querySelector<HTMLElement>('.stage')), []);
 
-  const ctx = useMemo(() => ({
-    config,
-    layer: (id: string) => findNode(view, id),
-    frameName: (id: string) => displayName(findNode(view, id), id),
-  }), [config, view]);
+  const ctx = useMemo(
+    () => ({
+      config,
+      layer: (id: string) => findNode(view, id),
+      frameName: (id: string) => displayName(findNode(view, id), id),
+    }),
+    [config, view],
+  );
 
   const measure = (at: StressOptions) => {
     const world = document.querySelector<HTMLElement>('.stage .world');
     if (!world) return [];
-    return lintTexts(measureTexts(world, (id) => findNode(view, id)?.type === 'text'), at, ctx);
+    return lintTexts(
+      measureTexts(world, (id) => findNode(view, id)?.type === 'text'),
+      at,
+      ctx,
+    );
   };
 
   // Live check of what is on screen, after the stressed design has rendered and its fonts have loaded.
@@ -138,7 +145,9 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
       <div className="text-check" role="dialog" aria-label="문구 점검">
         <header>
           <h3>문구 점검</h3>
-          <button className="icon-btn" aria-label="문구 점검 닫기" onClick={onClose}><Icon name="close" size={14} /></button>
+          <button className="icon-btn" aria-label="문구 점검 닫기" onClick={onClose}>
+            <Icon name="close" size={14} />
+          </button>
         </header>
 
         <div className="text-check-actions">
@@ -149,18 +158,45 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
         <div className="text-check-row">
           <span>화면에서 보기</span>
           <div className="segmented" role="group" aria-label="글씨 크기">
-            {FONT_SCALES.map((v) => <button key={v} className={stress.fontScale === v ? 'active' : ''} aria-pressed={stress.fontScale === v} disabled={Boolean(running)} onClick={() => setStress({ ...stress, fontScale: v })}>{v * 100}%</button>)}
+            {FONT_SCALES.map((v) => (
+              <button
+                key={v}
+                className={stress.fontScale === v ? 'active' : ''}
+                aria-pressed={stress.fontScale === v}
+                disabled={Boolean(running)}
+                onClick={() => setStress({ ...stress, fontScale: v })}
+              >
+                {v * 100}%
+              </button>
+            ))}
           </div>
           <div className="segmented" role="group" aria-label="문구 길이">
-            {LENGTH_SCALES.map((v) => <button key={v} className={stress.lengthScale === v ? 'active' : ''} aria-pressed={stress.lengthScale === v} disabled={Boolean(running)} onClick={() => setStress({ ...stress, lengthScale: v })}>{v === 1 ? '원문' : `${v}배`}</button>)}
+            {LENGTH_SCALES.map((v) => (
+              <button
+                key={v}
+                className={stress.lengthScale === v ? 'active' : ''}
+                aria-pressed={stress.lengthScale === v}
+                disabled={Boolean(running)}
+                onClick={() => setStress({ ...stress, lengthScale: v })}
+              >
+                {v === 1 ? '원문' : `${v}배`}
+              </button>
+            ))}
           </div>
         </div>
 
         <p className={`text-check-summary ${errors ? 'bad' : warnings ? 'warn' : 'good'}`} aria-live="polite">
           {findings.length ? `오류 ${errors}개 · 경고 ${warnings}개` : '규칙을 어긴 문구가 없습니다'}
-          <small>{full && !stale ? '전체 점검 결과' : `지금 화면 (${describeStress(stress)})`}{stale ? ' · 디자인이 바뀌어 다시 점검이 필요해요' : ''}</small>
+          <small>
+            {full && !stale ? '전체 점검 결과' : `지금 화면 (${describeStress(stress)})`}
+            {stale ? ' · 디자인이 바뀌어 다시 점검이 필요해요' : ''}
+          </small>
         </p>
-        {configErrors.map((e) => <p key={e} className="text-check-config-error">{e}</p>)}
+        {configErrors.map((e) => (
+          <p key={e} className="text-check-config-error">
+            {e}
+          </p>
+        ))}
 
         <ul className="text-check-list">
           {findings.map((f) => (
@@ -169,7 +205,11 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
                 <span className={`text-check-sev ${f.severity}`}>{f.severity === 'error' ? '오류' : '경고'}</span>
                 <span className="text-check-message">{f.message}</span>
                 <span className="text-check-meta">
-                  {contextName(f.context, f.id)} · {f.conditions > 1 && f.conditions === comboCount ? `모든 조건(${comboCount}개)에서` : `${describeStress(f.stress)}${f.conditions > 1 ? `부터 (${f.conditions}개 조건)` : ''}`} · <code>{f.rule}</code>
+                  {contextName(f.context, f.id)} ·{' '}
+                  {f.conditions > 1 && f.conditions === comboCount
+                    ? `모든 조건(${comboCount}개)에서`
+                    : `${describeStress(f.stress)}${f.conditions > 1 ? `부터 (${f.conditions}개 조건)` : ''}`}{' '}
+                  · <code>{f.rule}</code>
                 </span>
                 <span className="text-check-hint">{f.hint}</span>
               </button>
@@ -207,15 +247,31 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
               const [severity, value] = Array.isArray(setting) ? setting : [setting, RULES[id].defaultValue];
               return (
                 <div key={id} className="text-check-rule">
-                  <div><b>{RULES[id].label}</b> <code>{id}</code><p>{RULES[id].description}</p></div>
+                  <div>
+                    <b>{RULES[id].label}</b> <code>{id}</code>
+                    <p>{RULES[id].description}</p>
+                  </div>
                   <div className="segmented" role="group" aria-label={`${RULES[id].label} 단계`}>
                     {(['off', 'warn', 'error'] as Severity[]).map((s) => (
-                      <button key={s} className={severity === s ? 'active' : ''} aria-pressed={severity === s} onClick={() => setRule(id, RULES[id].unit ? [s, value ?? RULES[id].defaultValue ?? 1] : s)}>{SEVERITY_LABEL[s]}</button>
+                      <button
+                        key={s}
+                        className={severity === s ? 'active' : ''}
+                        aria-pressed={severity === s}
+                        onClick={() => setRule(id, RULES[id].unit ? [s, value ?? RULES[id].defaultValue ?? 1] : s)}
+                      >
+                        {SEVERITY_LABEL[s]}
+                      </button>
                     ))}
                   </div>
                   {RULES[id].unit && (
                     <label className="text-check-value">
-                      <input type="number" min={1} value={value ?? ''} aria-label={`${RULES[id].label} 값`} onChange={(e) => setRule(id, [severity, Math.max(1, Number(e.target.value) || 1)])} />
+                      <input
+                        type="number"
+                        min={1}
+                        value={value ?? ''}
+                        aria-label={`${RULES[id].label} 값`}
+                        onChange={(e) => setRule(id, [severity, Math.max(1, Number(e.target.value) || 1)])}
+                      />
                       {RULES[id].unit}
                     </label>
                   )}
@@ -223,12 +279,33 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
               );
             })}
             <div className="text-check-rule">
-              <div><b>점검 조건</b><p>전체 점검에서 확인할 글씨 크기와 문구 길이입니다</p></div>
+              <div>
+                <b>점검 조건</b>
+                <p>전체 점검에서 확인할 글씨 크기와 문구 길이입니다</p>
+              </div>
               <div className="segmented" role="group" aria-label="점검할 글씨 크기">
-                {FONT_SCALES.map((v) => <button key={v} className={config.fontScales.includes(v) ? 'active' : ''} aria-pressed={config.fontScales.includes(v)} onClick={() => toggleScale('fontScales', v)}>{v * 100}%</button>)}
+                {FONT_SCALES.map((v) => (
+                  <button
+                    key={v}
+                    className={config.fontScales.includes(v) ? 'active' : ''}
+                    aria-pressed={config.fontScales.includes(v)}
+                    onClick={() => toggleScale('fontScales', v)}
+                  >
+                    {v * 100}%
+                  </button>
+                ))}
               </div>
               <div className="segmented" role="group" aria-label="점검할 문구 길이">
-                {LENGTH_SCALES.map((v) => <button key={v} className={config.lengthScales.includes(v) ? 'active' : ''} aria-pressed={config.lengthScales.includes(v)} onClick={() => toggleScale('lengthScales', v)}>{v === 1 ? '원문' : `${v}배`}</button>)}
+                {LENGTH_SCALES.map((v) => (
+                  <button
+                    key={v}
+                    className={config.lengthScales.includes(v) ? 'active' : ''}
+                    aria-pressed={config.lengthScales.includes(v)}
+                    onClick={() => toggleScale('lengthScales', v)}
+                  >
+                    {v === 1 ? '원문' : `${v}배`}
+                  </button>
+                ))}
               </div>
             </div>
           </section>
@@ -236,21 +313,24 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
         <p className="text-check-note">점검 중에는 캔버스를 편집할 수 없어요. 키운 글씨와 늘린 문구는 저장되지 않아요.</p>
       </div>
 
-      {stage && box && createPortal(
-        <div className="text-check-layer">
-          {!running && live.map((p) => (
-            <button
-              key={p.key}
-              className={`text-check-box ${p.severity}`}
-              title={p.message}
-              aria-label={p.message}
-              style={{ left: p.rect.left - box.left, top: p.rect.top - box.top, width: p.rect.width, height: p.rect.height }}
-              onClick={() => onSelect(p.id, p.context)}
-            />
-          ))}
-        </div>,
-        stage,
-      )}
+      {stage &&
+        box &&
+        createPortal(
+          <div className="text-check-layer">
+            {!running &&
+              live.map((p) => (
+                <button
+                  key={p.key}
+                  className={`text-check-box ${p.severity}`}
+                  title={p.message}
+                  aria-label={p.message}
+                  style={{ left: p.rect.left - box.left, top: p.rect.top - box.top, width: p.rect.width, height: p.rect.height }}
+                  onClick={() => onSelect(p.id, p.context)}
+                />
+              ))}
+          </div>,
+          stage,
+        )}
     </>
   );
 }

@@ -1,42 +1,218 @@
 /* 문구 점검 panel, floating over the canvas */
-.text-check { position: absolute; top: 12px; left: 12px; z-index: 6; width: 340px; max-height: calc(100% - 96px); overflow-y: auto; display: grid; gap: 10px; padding: 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px #0008; }
-.text-check > header { display: flex; align-items: center; justify-content: space-between; }
-.text-check h3, .text-check h4 { margin: 0; font-size: 12px; font-weight: 600; }
-.text-check-actions .primary { width: 100%; height: 30px; border-radius: 6px; }
-.text-check-actions .primary:disabled { opacity: .7; }
-.text-check-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); }
-.text-check-row > span:first-child { min-width: 72px; }
-.text-check-row input { width: 64px; height: 26px; padding: 0 6px; background: var(--panel-2); border: 1px solid transparent; border-radius: 5px; color: var(--text); outline: 0; }
-.text-check-row input:focus { border-color: var(--accent); }
-.text-check-summary { margin: 0; padding: 8px 10px; border-radius: 8px; font-weight: 600; display: grid; gap: 2px; }
-.text-check-summary small { font-weight: 400; color: var(--muted); }
-.text-check-summary.good { background: #1f3b2a; color: #7ee2a8; }
-.text-check-summary.warn { background: #3d3216; color: #ffd27a; }
-.text-check-summary.bad { background: #3f1d22; color: #ff9aa5; }
-.text-check-config-error { margin: 0; color: #ffd27a; }
-.text-check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.text-check-list button { width: 100%; display: grid; gap: 3px; padding: 8px 10px; text-align: left; background: var(--panel-2); border-radius: 8px; color: var(--text); cursor: pointer; }
-.text-check-list button:hover { box-shadow: inset 0 0 0 1px var(--accent); }
-.text-check-sev { justify-self: start; padding: 0 6px; border-radius: 4px; font-size: 10px; font-weight: 700; }
-.text-check-sev.error { background: #ff4d5e; color: #fff; }
-.text-check-sev.warn { background: #ffb020; color: #1e1e1e; }
-.text-check-message { font-size: 12px; line-height: 17px; }
-.text-check-meta { color: var(--muted); font-size: 10px; }
-.text-check-hint { color: #9fb7ff; font-size: 11px; }
-.text-check code { font: 10px ui-monospace, Menlo, monospace; color: var(--muted); }
-.text-check-layer-rules { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--line); }
-.text-check-rules-toggle { display: flex; align-items: center; gap: 6px; padding: 6px 0 0; color: var(--text); font-weight: 600; border-top: 1px solid var(--line); }
-.text-check-rules-toggle[aria-expanded="true"] svg { transform: rotate(90deg); }
-.text-check-rules { display: grid; gap: 10px; }
-.text-check-rule { display: grid; gap: 6px; }
-.text-check-rule p { margin: 2px 0 0; color: var(--muted); }
-.text-check-value { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-.text-check-value input { width: 64px; height: 26px; padding: 0 6px; background: var(--panel-2); border: 0; border-radius: 5px; color: var(--text); }
-.text-check-note { margin: 0; color: var(--muted); font-size: 10px; }
+.text-check {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 6;
+  width: 340px;
+  max-height: calc(100% - 96px);
+  overflow-y: auto;
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px #0008;
+}
+.text-check > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.text-check h3,
+.text-check h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.text-check-actions .primary {
+  width: 100%;
+  height: 30px;
+  border-radius: 6px;
+}
+.text-check-actions .primary:disabled {
+  opacity: 0.7;
+}
+.text-check-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  color: var(--muted);
+}
+.text-check-row > span:first-child {
+  min-width: 72px;
+}
+.text-check-row input {
+  width: 64px;
+  height: 26px;
+  padding: 0 6px;
+  background: var(--panel-2);
+  border: 1px solid transparent;
+  border-radius: 5px;
+  color: var(--text);
+  outline: 0;
+}
+.text-check-row input:focus {
+  border-color: var(--accent);
+}
+.text-check-summary {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-weight: 600;
+  display: grid;
+  gap: 2px;
+}
+.text-check-summary small {
+  font-weight: 400;
+  color: var(--muted);
+}
+.text-check-summary.good {
+  background: #1f3b2a;
+  color: #7ee2a8;
+}
+.text-check-summary.warn {
+  background: #3d3216;
+  color: #ffd27a;
+}
+.text-check-summary.bad {
+  background: #3f1d22;
+  color: #ff9aa5;
+}
+.text-check-config-error {
+  margin: 0;
+  color: #ffd27a;
+}
+.text-check-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.text-check-list button {
+  width: 100%;
+  display: grid;
+  gap: 3px;
+  padding: 8px 10px;
+  text-align: left;
+  background: var(--panel-2);
+  border-radius: 8px;
+  color: var(--text);
+  cursor: pointer;
+}
+.text-check-list button:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.text-check-sev {
+  justify-self: start;
+  padding: 0 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.text-check-sev.error {
+  background: #ff4d5e;
+  color: #fff;
+}
+.text-check-sev.warn {
+  background: #ffb020;
+  color: #1e1e1e;
+}
+.text-check-message {
+  font-size: 12px;
+  line-height: 17px;
+}
+.text-check-meta {
+  color: var(--muted);
+  font-size: 10px;
+}
+.text-check-hint {
+  color: #9fb7ff;
+  font-size: 11px;
+}
+.text-check code {
+  font:
+    10px ui-monospace,
+    Menlo,
+    monospace;
+  color: var(--muted);
+}
+.text-check-layer-rules {
+  display: grid;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.text-check-rules-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0 0;
+  color: var(--text);
+  font-weight: 600;
+  border-top: 1px solid var(--line);
+}
+.text-check-rules-toggle[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.text-check-rules {
+  display: grid;
+  gap: 10px;
+}
+.text-check-rule {
+  display: grid;
+  gap: 6px;
+}
+.text-check-rule p {
+  margin: 2px 0 0;
+  color: var(--muted);
+}
+.text-check-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+.text-check-value input {
+  width: 64px;
+  height: 26px;
+  padding: 0 6px;
+  background: var(--panel-2);
+  border: 0;
+  border-radius: 5px;
+  color: var(--text);
+}
+.text-check-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
 
 /* Covers the canvas while checking: pan and zoom still work, edits do not. */
-.text-check-layer { position: absolute; inset: 0; z-index: 5; }
-.text-check-box { position: absolute; padding: 0; border-radius: 3px; background: #ff4d5e1f; box-shadow: 0 0 0 2px #ff4d5e; cursor: pointer; }
-.text-check-box.warn { background: #ffb0201f; box-shadow: 0 0 0 2px #ffb020; }
-.text-check-box:hover { background: #ff4d5e40; }
-.top-actions .ghost.on { background: var(--panel-2); color: var(--accent); }
+.text-check-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+}
+.text-check-box {
+  position: absolute;
+  padding: 0;
+  border-radius: 3px;
+  background: #ff4d5e1f;
+  box-shadow: 0 0 0 2px #ff4d5e;
+  cursor: pointer;
+}
+.text-check-box.warn {
+  background: #ffb0201f;
+  box-shadow: 0 0 0 2px #ffb020;
+}
+.text-check-box:hover {
+  background: #ff4d5e40;
+}
+.top-actions .ghost.on {
+  background: var(--panel-2);
+  color: var(--accent);
+}

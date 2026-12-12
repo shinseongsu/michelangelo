@@ -95,7 +95,10 @@ export function tokenVariables(doc: Pick<DesignDoc, 'tokens' | 'theme'>): Record
   return vars;
 }
 
-export const variableCss = (doc: Pick<DesignDoc, 'tokens' | 'theme'>) => Object.entries(tokenVariables(doc)).map(([k, v]) => `${k}:${v}`).join(';');
+export const variableCss = (doc: Pick<DesignDoc, 'tokens' | 'theme'>) =>
+  Object.entries(tokenVariables(doc))
+    .map(([k, v]) => `${k}:${v}`)
+    .join(';');
 
 export const tokenVar = (id: string) => `var(--token-${id})`;
 
@@ -118,13 +121,18 @@ export function styleNumber(doc: Pick<DesignDoc, 'tokens' | 'theme'>, value: unk
 export function styleColor(doc: Pick<DesignDoc, 'tokens' | 'theme'>, value: unknown): string {
   const id = tokenRef(value);
   const token = id ? doc.tokens?.find((t) => t.id === id) : undefined;
-  return String(token ? themedValue(token, doc.theme) : value ?? '');
+  return String(token ? themedValue(token, doc.theme) : (value ?? ''));
 }
 
 /** A new token id from its name: letters, digits, `_` and `-` only, and not taken yet. */
 export function tokenIdFor(name: string, taken: Iterable<string>): string {
   const used = new Set(taken);
-  const base = name.trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'token';
+  const base =
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'token';
   let id = base;
   for (let i = 2; used.has(id); i++) id = `${base}-${i}`;
   return id;

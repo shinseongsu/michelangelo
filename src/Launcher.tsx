@@ -153,9 +153,13 @@ export function Launcher() {
         <section className="recent">
           <div className="recent-head">
             <h2 className="launcher-heading">최근 항목</h2>
-            {!!recents?.length && <input className="recent-search" placeholder="검색" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="최근 항목 검색" />}
+            {!!recents?.length && (
+              <input className="recent-search" placeholder="검색" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="최근 항목 검색" />
+            )}
           </div>
-          {recents && !recents.length && <p className="recent-empty">아직 연 디자인이 없어요. 위에서 새로 만들거나 폴더를 열어 보세요. 한 번 연 디자인은 여기에 남아요.</p>}
+          {recents && !recents.length && (
+            <p className="recent-empty">아직 연 디자인이 없어요. 위에서 새로 만들거나 폴더를 열어 보세요. 한 번 연 디자인은 여기에 남아요.</p>
+          )}
           {recents && !!recents.length && !shown.length && <p className="recent-empty">‘{query}’와 맞는 항목이 없어요.</p>}
           <ul className="recent-grid">
             {shown.map((r) => {
@@ -166,10 +170,17 @@ export function Launcher() {
                   <button
                     className="rcard-open"
                     disabled={!!busy || editing}
-                    onClick={() => (r.exists ? run(r.path, () => workspace.open(r.path)) : setError(`‘${r.name}’ 폴더를 찾을 수 없어요. 옮겼다면 폴더 열기로 다시 열어 주세요.`))}
+                    onClick={() =>
+                      r.exists
+                        ? run(r.path, () => workspace.open(r.path))
+                        : setError(`‘${r.name}’ 폴더를 찾을 수 없어요. 옮겼다면 폴더 열기로 다시 열어 주세요.`)
+                    }
                     title={r.path}
                   >
-                    <span className="rcard-thumb" style={r.thumbnail ? undefined : { background: `linear-gradient(135deg, hsl(${h} 65% 55%), hsl(${h + 35} 70% 38%))` }}>
+                    <span
+                      className="rcard-thumb"
+                      style={r.thumbnail ? undefined : { background: `linear-gradient(135deg, hsl(${h} 65% 55%), hsl(${h + 35} 70% 38%))` }}
+                    >
                       {r.thumbnail ? (
                         <>
                           <img className="rcard-cover" src={r.thumbnail} alt="" draggable={false} />
@@ -202,11 +213,34 @@ export function Launcher() {
                   </button>
                   <span className="rcard-actions">
                     <button title="이름 바꾸기" aria-label="이름 바꾸기" onClick={() => setRenaming({ path: r.path, name: r.name })}>
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M4 20h4L19 9l-4-4L4 16z" />
+                      </svg>
                     </button>
                     {r.exists && (
                       <button title="Finder에서 보기" aria-label="Finder에서 보기" onClick={() => workspace.reveal(r.path).catch((e) => setError(String(e)))}>
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2h8.8A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z" /></svg>
+                        <svg
+                          width="13"
+                          height="13"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.2l2 2h8.8A1.5 1.5 0 0 1 21 8.5v9A1.5 1.5 0 0 1 19.5 19h-15A1.5 1.5 0 0 1 3 17.5z" />
+                        </svg>
                       </button>
                     )}
                     <button
@@ -219,7 +253,18 @@ export function Launcher() {
                           .catch((e) => setError(String(e)))
                       }
                     >
-                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                      <svg
+                        width="13"
+                        height="13"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M6 6l12 12M18 6L6 18" />
+                      </svg>
                     </button>
                   </span>
                 </li>

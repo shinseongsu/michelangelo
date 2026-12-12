@@ -28,7 +28,19 @@ interface Props {
 }
 
 /** Figma's asset detail: a preview, the variant count, property pickers, and the insert button. */
-function AssetPopover({ doc, main, top, onInsert, onClose }: { doc: DesignDoc; main: DesignNode; top: number; onInsert: (values?: VariantValues) => void; onClose: () => void }) {
+function AssetPopover({
+  doc,
+  main,
+  top,
+  onInsert,
+  onClose,
+}: {
+  doc: DesignDoc;
+  main: DesignNode;
+  top: number;
+  onInsert: (values?: VariantValues) => void;
+  onClose: () => void;
+}) {
   const [values, setValues] = useState<VariantValues>(() => mainValues(main));
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -37,29 +49,47 @@ function AssetPopover({ doc, main, top, onInsert, onClose }: { doc: DesignDoc; m
   }, [onClose]);
   const count = (main.variants?.length ?? 0) + 1;
   return (
-    <div className="popover asset-popover" role="dialog" aria-label={`${main.name ?? main.id} 컴포넌트`} style={{ top: Math.max(48, Math.min(top, window.innerHeight - 420)) }}>
+    <div
+      className="popover asset-popover"
+      role="dialog"
+      aria-label={`${main.name ?? main.id} 컴포넌트`}
+      style={{ top: Math.max(48, Math.min(top, window.innerHeight - 420)) }}
+    >
       <div className="popover-head">
-        <strong><Icon name="component" size={12} /> {main.name ?? main.id}</strong>
-        <button className="icon-btn" aria-label="닫기" onClick={onClose}><Icon name="close" size={12} /></button>
+        <strong>
+          <Icon name="component" size={12} /> {main.name ?? main.id}
+        </strong>
+        <button className="icon-btn" aria-label="닫기" onClick={onClose}>
+          <Icon name="close" size={12} />
+        </button>
       </div>
-      <div className="asset-preview"><Thumbnail doc={doc} componentId={main.id} values={values} size={216} /></div>
+      <div className="asset-preview">
+        <Thumbnail doc={doc} componentId={main.id} values={values} size={216} />
+      </div>
       {main.description && <p className="asset-desc">{main.description}</p>}
       {isComponentSet(main) && <div className="muted">{count}개의 베리언트 포함</div>}
       {variantProps(main).map((p) => (
         <label key={p.id} className="prop-row">
           <span>{p.name}</span>
           <select aria-label={p.name} value={values[p.name]} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}>
-            {p.values!.map((v) => <option key={v} value={v}>{v}</option>)}
+            {p.values!.map((v) => (
+              <option key={v} value={v}>
+                {v}
+              </option>
+            ))}
           </select>
           <i />
         </label>
       ))}
-      <button className="primary insert-btn" onClick={() => onInsert(isComponentSet(main) ? values : undefined)}>인스턴스 삽입</button>
+      <button className="primary insert-btn" onClick={() => onInsert(isComponentSet(main) ? values : undefined)}>
+        인스턴스 삽입
+      </button>
     </div>
   );
 }
 
-const iconFor = (node: DesignNode): IconName => (node.instanceOf !== undefined ? 'instance' : node.component ? 'component' : node.type === 'instance' ? 'instance' : node.type);
+const iconFor = (node: DesignNode): IconName =>
+  node.instanceOf !== undefined ? 'instance' : node.component ? 'component' : node.type === 'instance' ? 'instance' : node.type;
 
 interface RowActions {
   select(id: string, add: boolean): void;
@@ -125,7 +155,9 @@ const LayerRow = memo(function LayerRow({ node, depth, open, hasKids, active, dr
       >
         <Icon name="caret" size={10} />
       </button>
-      <span className="layer-icon"><Icon name={iconFor(node)} size={13} /></span>
+      <span className="layer-icon">
+        <Icon name={iconFor(node)} size={13} />
+      </span>
       {renaming ? (
         <input
           autoFocus
@@ -142,11 +174,25 @@ const LayerRow = memo(function LayerRow({ node, depth, open, hasKids, active, dr
       )}
       <span className="layer-actions">
         {!insideInstance && (
-          <button aria-label="잠금" className={node.locked ? 'on' : ''} onClick={(e) => { e.stopPropagation(); a().toggleLock(node.id); }}>
+          <button
+            aria-label="잠금"
+            className={node.locked ? 'on' : ''}
+            onClick={(e) => {
+              e.stopPropagation();
+              a().toggleLock(node.id);
+            }}
+          >
             <Icon name={node.locked ? 'lock' : 'unlock'} size={12} />
           </button>
         )}
-        <button aria-label="숨기기" className={node.hidden ? 'on' : ''} onClick={(e) => { e.stopPropagation(); a().toggleHidden(node.id, Boolean(node.hidden)); }}>
+        <button
+          aria-label="숨기기"
+          className={node.hidden ? 'on' : ''}
+          onClick={(e) => {
+            e.stopPropagation();
+            a().toggleHidden(node.id, Boolean(node.hidden));
+          }}
+        >
           <Icon name={node.hidden ? 'eyeOff' : 'eye'} size={12} />
         </button>
       </span>
@@ -188,7 +234,10 @@ export function LayersPanel({ doc, store, selection, setSelection, context, setC
     if (!targetNode) return;
     if (target.where === 'inside') {
       if (targetNode.type !== 'frame') return;
-      store.commit({ ...current, nodes: moveNode(current.nodes, dragged, targetNode.id, (targetNode.children ?? []).filter((c) => c.id !== dragged).length, { slot: undefined }) });
+      store.commit({
+        ...current,
+        nodes: moveNode(current.nodes, dragged, targetNode.id, (targetNode.children ?? []).filter((c) => c.id !== dragged).length, { slot: undefined }),
+      });
       return;
     }
     const parent = parentOf(current.nodes, target.id) ?? null;
@@ -197,7 +246,10 @@ export function LayersPanel({ doc, store, selection, setSelection, context, setC
     const reversed = !parent?.layout;
     const after = (target.where === 'above') === reversed;
     // Only an instance's children go in a slot.
-    store.commit({ ...current, nodes: moveNode(current.nodes, dragged, parent?.id ?? null, after ? i + 1 : i, parent?.type === 'instance' ? {} : { slot: undefined }) });
+    store.commit({
+      ...current,
+      nodes: moveNode(current.nodes, dragged, parent?.id ?? null, after ? i + 1 : i, parent?.type === 'instance' ? {} : { slot: undefined }),
+    });
   };
 
   const selectedPath = useMemo(() => new Set(selection.flatMap((id) => (findPath(view, id) ?? []).slice(0, -1).map((n) => n.id))), [selection, view]);
@@ -206,11 +258,23 @@ export function LayersPanel({ doc, store, selection, setSelection, context, setC
   const actions = useRef<RowActions>(null!);
   actions.current = {
     select,
-    toggle: (id) => setToggled((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; }),
+    toggle: (id) =>
+      setToggled((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      }),
     setDrop,
-    drop: (dragged) => { if (dropRef.current) applyDrop(dragged, dropRef.current); setDrop(null); },
+    drop: (dragged) => {
+      if (dropRef.current) applyDrop(dragged, dropRef.current);
+      setDrop(null);
+    },
     rename: setRenaming,
-    finishRename: (id, name) => { store.commit({ ...store.get(), nodes: updateNodes(store.get().nodes, [id], (n) => ({ ...n, name })) }); setRenaming(null); },
+    finishRename: (id, name) => {
+      store.commit({ ...store.get(), nodes: updateNodes(store.get().nodes, [id], (n) => ({ ...n, name })) });
+      setRenaming(null);
+    },
     toggleLock: (id) => store.commit({ ...store.get(), nodes: updateNodes(store.get().nodes, [id], (n) => ({ ...n, locked: !n.locked })) }),
     toggleHidden: (id, hidden) => patch(id, { hidden: !hidden }),
     hover: setHoverId,
@@ -230,7 +294,11 @@ export function LayersPanel({ doc, store, selection, setSelection, context, setC
         if (hasKids && open) walk(node.children!, node, depth + 1);
       }
     };
-    walk(view.filter((n) => visible.has(n.id)), undefined, 0);
+    walk(
+      view.filter((n) => visible.has(n.id)),
+      undefined,
+      0,
+    );
     return out;
   }, [view, visible, selectedPath, toggled]);
 
@@ -283,25 +351,31 @@ export function LayersPanel({ doc, store, selection, setSelection, context, setC
 
   const start = Math.min(range.start, items.length);
   const end = Math.min(Math.max(range.end, start), items.length);
-  const rows = items.slice(start, end).map(({ node, depth, open, hasKids }) => (
-    <LayerRow
-      key={node.id}
-      node={node}
-      depth={depth}
-      open={open}
-      hasKids={hasKids}
-      active={selection.includes(node.id)}
-      dropWhere={drop?.id === node.id ? drop.where : null}
-      renaming={renaming === node.id}
-      actions={actions}
-    />
-  ));
+  const rows = items
+    .slice(start, end)
+    .map(({ node, depth, open, hasKids }) => (
+      <LayerRow
+        key={node.id}
+        node={node}
+        depth={depth}
+        open={open}
+        hasKids={hasKids}
+        active={selection.includes(node.id)}
+        dropWhere={drop?.id === node.id ? drop.where : null}
+        renaming={renaming === node.id}
+        actions={actions}
+      />
+    ));
 
   return (
     <aside className="panel left" ref={panelRef}>
       <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'layers'} className={tab === 'layers' ? 'active' : ''} onClick={() => setTab('layers')}>레이어</button>
-        <button role="tab" aria-selected={tab === 'assets'} className={tab === 'assets' ? 'active' : ''} onClick={() => setTab('assets')}>에셋</button>
+        <button role="tab" aria-selected={tab === 'layers'} className={tab === 'layers' ? 'active' : ''} onClick={() => setTab('layers')}>
+          레이어
+        </button>
+        <button role="tab" aria-selected={tab === 'assets'} className={tab === 'assets' ? 'active' : ''} onClick={() => setTab('assets')}>
+          에셋
+        </button>
       </div>
       {tab === 'layers' && pages}
       {tab === 'layers' && (
@@ -320,7 +394,10 @@ export function LayersPanel({ doc, store, selection, setSelection, context, setC
               title="클릭하면 상세 정보, 더블클릭하면 바로 삽입"
               aria-expanded={asset?.id === c.id}
               onClick={(e) => setAsset(asset?.id === c.id ? null : { id: c.id, top: e.currentTarget.getBoundingClientRect().top })}
-              onDoubleClick={() => { setAsset(null); onInsertInstance(c.id); }}
+              onDoubleClick={() => {
+                setAsset(null);
+                onInsertInstance(c.id);
+              }}
             >
               <Thumbnail doc={doc} componentId={c.id} size={28} />
               <span>{c.name ?? c.id}</span>
@@ -334,7 +411,10 @@ export function LayersPanel({ doc, store, selection, setSelection, context, setC
               main={components.find((c) => c.id === asset.id)!}
               top={asset.top}
               onClose={() => setAsset(null)}
-              onInsert={(values) => { onInsertInstance(asset.id, values); setAsset(null); }}
+              onInsert={(values) => {
+                onInsertInstance(asset.id, values);
+                setAsset(null);
+              }}
             />
           )}
         </div>

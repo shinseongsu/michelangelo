@@ -72,48 +72,67 @@ export function PagesPanel({ doc, store, current, setCurrent, selectedTop }: Pro
   return (
     <div className="pages">
       <div className="pages-head">
-        <button className={`caret ${open ? 'open' : ''}`} aria-label="페이지 목록 펼치기" onClick={() => setOpen(!open)}><Icon name="caret" size={10} /></button>
+        <button className={`caret ${open ? 'open' : ''}`} aria-label="페이지 목록 펼치기" onClick={() => setOpen(!open)}>
+          <Icon name="caret" size={10} />
+        </button>
         <span className="pages-title">페이지</span>
-        <button className="icon-btn" aria-label="페이지 추가" title="페이지 추가" onClick={addPage}><Icon name="plus" size={13} /></button>
+        <button className="icon-btn" aria-label="페이지 추가" title="페이지 추가" onClick={addPage}>
+          <Icon name="plus" size={13} />
+        </button>
       </div>
-      {open && pages.map((p) => (
-        <div
-          key={p.id || 'implicit'}
-          className={`page-row ${p.id === current ? 'active' : ''}`}
-          onClick={() => setCurrent(p.id)}
-          onDoubleClick={() => setRenaming(p.id)}
-        >
-          <span className="page-check">{p.id === current ? '✓' : ''}</span>
-          {renaming === p.id ? (
-            <input
-              autoFocus
-              className="rename"
-              defaultValue={p.name}
-              onClick={(e) => e.stopPropagation()}
-              onBlur={(e) => rename(p.id, e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') e.currentTarget.blur();
-                if (e.key === 'Escape') setRenaming(null);
-              }}
-            />
-          ) : (
-            <span className="page-name">{p.name}</span>
-          )}
-          <span className="page-count">{counts.get(p.id) ?? 0}</span>
-          <span className="layer-actions">
-            {p.id !== current && selectedTop.length > 0 && (
-              <button aria-label="선택한 레이어를 이 페이지로 옮기기" title={`선택한 레이어 ${selectedTop.length}개를 이 페이지로 옮기기`} onClick={(e) => { e.stopPropagation(); moveSelection(p.id); }}>
-                <Icon name="arrowRight" size={12} />
-              </button>
+      {open &&
+        pages.map((p) => (
+          <div
+            key={p.id || 'implicit'}
+            className={`page-row ${p.id === current ? 'active' : ''}`}
+            onClick={() => setCurrent(p.id)}
+            onDoubleClick={() => setRenaming(p.id)}
+          >
+            <span className="page-check">{p.id === current ? '✓' : ''}</span>
+            {renaming === p.id ? (
+              <input
+                autoFocus
+                className="rename"
+                defaultValue={p.name}
+                onClick={(e) => e.stopPropagation()}
+                onBlur={(e) => rename(p.id, e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') e.currentTarget.blur();
+                  if (e.key === 'Escape') setRenaming(null);
+                }}
+              />
+            ) : (
+              <span className="page-name">{p.name}</span>
             )}
-            {pages.length > 1 && (
-              <button aria-label="페이지 삭제" title="페이지와 그 안의 레이어 삭제 (⌘Z로 되돌리기)" onClick={(e) => { e.stopPropagation(); remove(p.id); }}>
-                <Icon name="close" size={11} />
-              </button>
-            )}
-          </span>
-        </div>
-      ))}
+            <span className="page-count">{counts.get(p.id) ?? 0}</span>
+            <span className="layer-actions">
+              {p.id !== current && selectedTop.length > 0 && (
+                <button
+                  aria-label="선택한 레이어를 이 페이지로 옮기기"
+                  title={`선택한 레이어 ${selectedTop.length}개를 이 페이지로 옮기기`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    moveSelection(p.id);
+                  }}
+                >
+                  <Icon name="arrowRight" size={12} />
+                </button>
+              )}
+              {pages.length > 1 && (
+                <button
+                  aria-label="페이지 삭제"
+                  title="페이지와 그 안의 레이어 삭제 (⌘Z로 되돌리기)"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    remove(p.id);
+                  }}
+                >
+                  <Icon name="close" size={11} />
+                </button>
+              )}
+            </span>
+          </div>
+        ))}
     </div>
   );
 }

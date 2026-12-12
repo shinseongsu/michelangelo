@@ -55,7 +55,9 @@ async function player(json: LottieJson, width: number, height: number) {
   } as Parameters<typeof lottie.loadAnimation>[0]);
   await new Promise<void>((resolve) => {
     let left = 2;
-    const done = () => { if (--left === 0) resolve(); };
+    const done = () => {
+      if (--left === 0) resolve();
+    };
     anim.addEventListener('DOMLoaded', done);
     // Image assets load on their own; frames drawn before that would miss them.
     if ((json.assets ?? []).some((a: LottieJson) => a.p)) anim.addEventListener('loaded_images', done);
@@ -66,8 +68,12 @@ async function player(json: LottieJson, width: number, height: number) {
   return {
     surface,
     total: Math.max(1, Math.round(json.op - json.ip)),
-    draw(frame: number) { anim.goToAndStop(frame, true); },
-    destroy() { anim.destroy(); },
+    draw(frame: number) {
+      anim.goToAndStop(frame, true);
+    },
+    destroy() {
+      anim.destroy();
+    },
   };
 }
 
@@ -86,10 +92,15 @@ export async function renderVideo(json: LottieJson, options: RenderOptions): Pro
   const compose = (frame: number) => {
     p.draw(frame);
     octx.clearRect(0, 0, width, height);
-    if (background) { octx.fillStyle = background; octx.fillRect(0, 0, width, height); }
+    if (background) {
+      octx.fillStyle = background;
+      octx.fillRect(0, 0, width, height);
+    }
     octx.drawImage(p.surface, 0, 0);
   };
-  const check = () => { if (options.signal?.aborted) throw new DOMException('취소했습니다', 'AbortError'); };
+  const check = () => {
+    if (options.signal?.aborted) throw new DOMException('취소했습니다', 'AbortError');
+  };
   const tick = () => new Promise((r) => setTimeout(r, 0));
 
   try {
@@ -118,7 +129,15 @@ export async function renderVideo(json: LottieJson, options: RenderOptions): Pro
         options.onProgress?.(f + 1, p.total);
         if (f % 4 === 0) await tick();
       }
-      return new Uint8Array(UPNG.encode(frames, width, height, 0, frames.map(() => Math.round(1000 / fps))));
+      return new Uint8Array(
+        UPNG.encode(
+          frames,
+          width,
+          height,
+          0,
+          frames.map(() => Math.round(1000 / fps)),
+        ),
+      );
     }
 
     const mb = await import('mediabunny');
@@ -150,7 +169,16 @@ export async function renderVideo(json: LottieJson, options: RenderOptions): Pro
  * Draws one frame of `json` (the last by default, when appear effects have finished) as a JPEG or PNG no wider or
  * taller than `maxSize`, on `background`.
  */
-export async function renderStill(json: LottieJson, { maxSize, background = '#ffffff', frame, type = 'image/jpeg', quality = 0.85 }: { maxSize: number; background?: string; frame?: number; type?: string; quality?: number }): Promise<Uint8Array> {
+export async function renderStill(
+  json: LottieJson,
+  {
+    maxSize,
+    background = '#ffffff',
+    frame,
+    type = 'image/jpeg',
+    quality = 0.85,
+  }: { maxSize: number; background?: string; frame?: number; type?: string; quality?: number },
+): Promise<Uint8Array> {
   const scale = Math.min(1, maxSize / Math.max(json.w, json.h));
   const width = Math.max(1, Math.round(json.w * scale));
   const height = Math.max(1, Math.round(json.h * scale));

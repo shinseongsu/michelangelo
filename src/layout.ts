@@ -102,7 +102,8 @@ export function layoutIssues(node: DesignNode, where: string): LayoutIssues {
   if (columns !== undefined && (!Number.isInteger(columns) || (columns as number) < 1 || (columns as number) > MAX_GRID_COLUMNS)) {
     out.errors.push(`${at}.columns: 1–${MAX_GRID_COLUMNS} 사이 정수여야 합니다 (예: 3)`);
   }
-  if (layout.wrap !== undefined && typeof layout.wrap !== 'boolean') out.warnings.push(`${at}.wrap: true 또는 false로 쓰세요 (지금 값 ${JSON.stringify(layout.wrap)})`);
+  if (layout.wrap !== undefined && typeof layout.wrap !== 'boolean')
+    out.warnings.push(`${at}.wrap: true 또는 false로 쓰세요 (지금 값 ${JSON.stringify(layout.wrap)})`);
   return out;
 }
 

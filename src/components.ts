@@ -24,12 +24,15 @@ export function setEntries(main: DesignNode): { id: string | null; values: Varia
   return [{ id: null, values: mainValues(main) }, ...(main.variants ?? []).map((v) => ({ id: v.id, values: fill(main, v.values) }))];
 }
 
-export const valuesLabel = (values: VariantValues) => Object.entries(values).map(([k, v]) => `${k}=${v}`).join(', ');
+export const valuesLabel = (values: VariantValues) =>
+  Object.entries(values)
+    .map(([k, v]) => `${k}=${v}`)
+    .join(', ');
 
 /** "Size=Large, State=Hover" for a variant, or for the main when `variantId` is null. */
 export function variantLabel(main: DesignNode, variantId: string | null): string {
   const entry = setEntries(main).find((e) => e.id === variantId);
-  return entry && Object.keys(entry.values).length ? valuesLabel(entry.values) : main.name ?? main.id;
+  return entry && Object.keys(entry.values).length ? valuesLabel(entry.values) : (main.name ?? main.id);
 }
 
 const sameCombo = (a: VariantValues, b: VariantValues) => Object.keys(a).every((k) => a[k] === b[k]);
@@ -64,7 +67,7 @@ export function hoverTarget(main: DesignNode, inst: DesignNode): string | undefi
   if (hover === undefined) return;
   if (typeof hover === 'string') return main.variants?.some((v) => v.id === hover) ? hover : undefined;
   const m = matchVariant(main, { ...wantedValues(main, inst), ...hover });
-  return m.exact ? m.id ?? undefined : undefined;
+  return m.exact ? (m.id ?? undefined) : undefined;
 }
 
 /** The variant `ref` leads to from `from`: a fixed id, or `from`'s values with `ref`'s changes; undefined when none matches exactly. */
@@ -89,7 +92,10 @@ export const interactionsOf = (main: DesignNode, inst: DesignNode): Interaction[
  * Every variant an instance can reach through its interactions, starting with the one it shows, and for each
  * interaction which state leads to which. At most 24 states.
  */
-export function reachableStates(main: DesignNode, inst: DesignNode): { states: (string | null)[]; moves: { ix: Interaction; go: Record<number, number> }[] } | undefined {
+export function reachableStates(
+  main: DesignNode,
+  inst: DesignNode,
+): { states: (string | null)[]; moves: { ix: Interaction; go: Record<number, number> }[] } | undefined {
   const list = interactionsOf(main, inst).filter((ix) => ix && typeof ix === 'object');
   if (!list.length) return;
   const states: (string | null)[] = [shownVariant(main, inst) ?? null];
@@ -200,7 +206,9 @@ export function setVariantValues(doc: DesignDoc, mainId: string, variantId: stri
   const clash = setEntries(main).find((e) => e.id !== variantId && sameCombo(e.values, next));
   if (clash) return { doc, error: `${valuesLabel(next)} 조합은 이미 있습니다` };
   const updated = updateMain(doc, mainId, (n) => {
-    const props = n.props!.map((p) => (p.type === 'variant' && change[p.name] !== undefined && !p.values!.includes(change[p.name]) ? { ...p, values: [...p.values!, change[p.name]] } : p));
+    const props = n.props!.map((p) =>
+      p.type === 'variant' && change[p.name] !== undefined && !p.values!.includes(change[p.name]) ? { ...p, values: [...p.values!, change[p.name]] } : p,
+    );
     const out = { ...n, props };
     if (variantId === null) out.values = next;
     else out.variants = n.variants!.map((v) => (v.id === variantId ? { ...v, values: next } : v));
@@ -213,15 +221,26 @@ export function setVariantValues(doc: DesignDoc, mainId: string, variantId: stri
 function pruneValues(doc: DesignDoc, mainId: string): DesignDoc {
   const main = findNode(doc.nodes, mainId)!;
   const used = new Set(setEntries(main).flatMap((e) => Object.entries(e.values).map(([k, v]) => `${k}=${v}`)));
-  const note = (v: unknown) => { if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) used.add(`${k}=${x}`); };
+  const note = (v: unknown) => {
+    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) used.add(`${k}=${x}`);
+  };
   note(main.hoverVariant);
-  const noteIx = (n: DesignNode) => n.interactions?.forEach((ix) => { note(ix.to); note(ix.from); });
+  const noteIx = (n: DesignNode) =>
+    n.interactions?.forEach((ix) => {
+      note(ix.to);
+      note(ix.from);
+    });
   noteIx(main);
-  const walk = (list: DesignNode[]) => list.forEach((n) => {
-    if (n.componentId === mainId) { note(n.values); note(n.hoverVariant); noteIx(n); }
-    for (const o of Object.values(n.overrides ?? {})) note(o.values);
-    if (n.children) walk(n.children);
-  });
+  const walk = (list: DesignNode[]) =>
+    list.forEach((n) => {
+      if (n.componentId === mainId) {
+        note(n.values);
+        note(n.hoverVariant);
+        noteIx(n);
+      }
+      for (const o of Object.values(n.overrides ?? {})) note(o.values);
+      if (n.children) walk(n.children);
+    });
   walk(doc.nodes);
   const own = mainValues(main);
   return updateMain(doc, mainId, (n) => ({
@@ -236,15 +255,26 @@ function pruneValues(doc: DesignDoc, mainId: string): DesignDoc {
 export function bindableLayers(main: DesignNode, type: ComponentProp['type']): DesignNode[] {
   const all = layersOf(main);
   switch (type) {
-    case 'text': return all.filter((n) => n.type === 'text');
-    case 'swap': return all.filter((n) => n.type === 'instance');
-    case 'slot': return all.filter((n) => n.type === 'frame');
-    case 'variant': return [];
-    default: return all;
+    case 'text':
+      return all.filter((n) => n.type === 'text');
+    case 'swap':
+      return all.filter((n) => n.type === 'instance');
+    case 'slot':
+      return all.filter((n) => n.type === 'frame');
+    case 'variant':
+      return [];
+    default:
+      return all;
   }
 }
 
-export const PROP_LABELS: Record<ComponentProp['type'], string> = { variant: '베리언트', text: '텍스트', boolean: '불리언', swap: '인스턴스 교체', slot: '슬롯' };
+export const PROP_LABELS: Record<ComponentProp['type'], string> = {
+  variant: '베리언트',
+  text: '텍스트',
+  boolean: '불리언',
+  swap: '인스턴스 교체',
+  slot: '슬롯',
+};
 
 /** Adds a property, bound to `layerId` or to the first layer of the right kind no property uses yet. */
 export function addProp(doc: DesignDoc, mainId: string, type: ComponentProp['type'], layerId?: string): { doc: DesignDoc; id?: string } {
@@ -269,7 +299,8 @@ export function addProp(doc: DesignDoc, mainId: string, type: ComponentProp['typ
 function rewriteValues(doc: DesignDoc, mainId: string, fn: (v: VariantValues) => VariantValues): DesignDoc {
   const fix = (v: VariantValues | undefined) => v && fn(v);
   const ref = <T>(r: T) => (r && typeof r === 'object' ? fn(r as VariantValues) : r);
-  const fixIx = (list: Interaction[] | undefined) => list?.map((ix) => ({ ...ix, ...(ix.from !== undefined && { from: ref(ix.from) }), ...(ix.to !== undefined && { to: ref(ix.to) }) }));
+  const fixIx = (list: Interaction[] | undefined) =>
+    list?.map((ix) => ({ ...ix, ...(ix.from !== undefined && { from: ref(ix.from) }), ...(ix.to !== undefined && { to: ref(ix.to) }) }));
   const go = (n: DesignNode): DesignNode => {
     let next = n.children ? { ...n, children: n.children.map(go) } : n;
     if (n.id === mainId) {
@@ -304,7 +335,10 @@ export function renameValue(doc: DesignDoc, mainId: string, propId: string, from
   const prop = findNode(doc.nodes, mainId)?.props?.find((p) => p.id === propId);
   if (!prop || !to || from === to) return { doc };
   if (prop.values!.includes(to)) return { doc, error: `"${to}" 값이 이미 있습니다` };
-  const next = updateMain(doc, mainId, (n) => ({ ...n, props: n.props!.map((p) => (p.id === propId ? { ...p, values: p.values!.map((v) => (v === from ? to : v)) } : p)) }));
+  const next = updateMain(doc, mainId, (n) => ({
+    ...n,
+    props: n.props!.map((p) => (p.id === propId ? { ...p, values: p.values!.map((v) => (v === from ? to : v)) } : p)),
+  }));
   return { doc: rewriteValues(next, mainId, (v) => (v[prop.name] === from ? { ...v, [prop.name]: to } : v)) };
 }
 
@@ -337,7 +371,10 @@ export function removeProp(doc: DesignDoc, mainId: string, propId: string): { do
     // Without variant properties the variants cannot be told apart; the last property takes them with it.
     if (!isComponentSet(findNode(next.nodes, mainId))) {
       next = updateMain(next, mainId, ({ variants: _v, values: _x, hoverVariant: _h, interactions: _i, ...n }) => n);
-      next = { ...next, nodes: updateNodes(next.nodes, instancesOf(next.nodes, mainId), ({ variant: _v, values: _x, hoverVariant: _h, interactions: _i, ...n }) => n) };
+      next = {
+        ...next,
+        nodes: updateNodes(next.nodes, instancesOf(next.nodes, mainId), ({ variant: _v, values: _x, hoverVariant: _h, interactions: _i, ...n }) => n),
+      };
     }
   }
   if (prop.type === 'slot') {
@@ -348,7 +385,11 @@ export function removeProp(doc: DesignDoc, mainId: string, propId: string): { do
 
 export function instancesOf(nodes: DesignNode[], mainId: string): string[] {
   const out: string[] = [];
-  const walk = (list: DesignNode[]) => list.forEach((n) => { if (n.type === 'instance' && n.componentId === mainId) out.push(n.id); if (n.children) walk(n.children); });
+  const walk = (list: DesignNode[]) =>
+    list.forEach((n) => {
+      if (n.type === 'instance' && n.componentId === mainId) out.push(n.id);
+      if (n.children) walk(n.children);
+    });
   walk(nodes);
   return out;
 }

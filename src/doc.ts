@@ -69,7 +69,6 @@ export interface Hover {
   transition?: Transition;
 }
 
-
 /**
  * Appear effect. The values are the starting state, and the layer animates to its design. `scroll` is the older
  * name of `inView`. `scrollDown`/`scrollUp` instead keep the design and move to the values while the page scrolls that way.
@@ -393,7 +392,11 @@ const isValues = (v: unknown): v is VariantValues => isObject(v) && Object.value
 /** Every layer inside a main component, without descending into instances' slot content. */
 export function layersOf(main: DesignNode): DesignNode[] {
   const all: DesignNode[] = [];
-  const walk = (list: DesignNode[]) => list.forEach((n) => { all.push(n); if (n.type === 'frame' && n.children) walk(n.children); });
+  const walk = (list: DesignNode[]) =>
+    list.forEach((n) => {
+      all.push(n);
+      if (n.type === 'frame' && n.children) walk(n.children);
+    });
   walk(main.children ?? []);
   return all;
 }
@@ -409,11 +412,12 @@ export function validateDoc(value: unknown): string[] {
   const pageIds = new Set<string>();
   if (doc.pages !== undefined) {
     if (!Array.isArray(doc.pages)) errors.push('pages는 배열이어야 합니다');
-    else doc.pages.forEach((p, i) => {
-      if (!isObject(p) || typeof p.id !== 'string' || !p.id || typeof p.name !== 'string') errors.push(`pages[${i}]: id와 name이 필요합니다`);
-      else if (pageIds.has(p.id)) errors.push(`pages[${i}]: id 중복 "${p.id}"`);
-      else pageIds.add(p.id);
-    });
+    else
+      doc.pages.forEach((p, i) => {
+        if (!isObject(p) || typeof p.id !== 'string' || !p.id || typeof p.name !== 'string') errors.push(`pages[${i}]: id와 name이 필요합니다`);
+        else if (pageIds.has(p.id)) errors.push(`pages[${i}]: id 중복 "${p.id}"`);
+        else pageIds.add(p.id);
+      });
   }
   // Breakpoint and variant ids name the editing context, so they share one namespace.
   const contextIds = new Set<string>();
@@ -439,28 +443,31 @@ export function validateDoc(value: unknown): string[] {
     const layers = layersOf(node);
     if (node.props !== undefined) {
       if (!Array.isArray(node.props)) errors.push(`${where}: props는 배열이어야 합니다`);
-      else node.props.forEach((p, i) => {
-        const at = `${where}.props[${i}]`;
-        if (!isObject(p) || typeof p.id !== 'string' || typeof p.name !== 'string') return errors.push(`${at}: id, name, type이 필요합니다`);
-        if (!PROP_TYPES.includes(p.type)) return errors.push(`${at}: type은 ${PROP_TYPES.join(', ')} 중 하나여야 합니다`);
-        if (node.props!.some((q, j) => j < i && q?.id === p.id)) errors.push(`${at}: id 중복 "${p.id}"`);
-        if (node.props!.some((q, j) => j < i && q?.name === p.name)) errors.push(`${at}: 속성 이름 중복 "${p.name}"`);
-        if (p.preferred !== undefined && (!Array.isArray(p.preferred) || p.preferred.some((c) => typeof c !== 'string'))) errors.push(`${at}: preferred는 컴포넌트 id 배열이어야 합니다`);
-        if (p.type === 'variant') {
-          const values = p.values;
-          if (!Array.isArray(values) || !values.length || values.some((v) => typeof v !== 'string' || !v)) errors.push(`${at}: variant 속성에는 values(비어 있지 않은 문자열 배열)가 필요합니다`);
-          else if (new Set(values).size !== values.length) errors.push(`${at}: values에 같은 값이 두 번 있습니다`);
-          return;
-        }
-        if (typeof p.layer !== 'string') return errors.push(`${at}: ${p.type} 속성에는 layer가 필요합니다`);
-        // Layers inside a nested instance ("<instance>::<layer>") are checked when that main is read.
-        if (p.layer.includes('::')) return;
-        const layer = layers.find((l) => l.id === p.layer);
-        if (!layer) errors.push(`${at}: layer "${p.layer}"가 이 컴포넌트 안에 없습니다`);
-        else if (p.type === 'text' && layer.type !== 'text') errors.push(`${at}: text 속성은 text 레이어에 연결해야 합니다`);
-        else if (p.type === 'swap' && layer.type !== 'instance') errors.push(`${at}: swap 속성은 instance 레이어에 연결해야 합니다`);
-        else if (p.type === 'slot' && layer.type !== 'frame') errors.push(`${at}: slot 속성은 frame 레이어에 연결해야 합니다`);
-      });
+      else
+        node.props.forEach((p, i) => {
+          const at = `${where}.props[${i}]`;
+          if (!isObject(p) || typeof p.id !== 'string' || typeof p.name !== 'string') return errors.push(`${at}: id, name, type이 필요합니다`);
+          if (!PROP_TYPES.includes(p.type)) return errors.push(`${at}: type은 ${PROP_TYPES.join(', ')} 중 하나여야 합니다`);
+          if (node.props!.some((q, j) => j < i && q?.id === p.id)) errors.push(`${at}: id 중복 "${p.id}"`);
+          if (node.props!.some((q, j) => j < i && q?.name === p.name)) errors.push(`${at}: 속성 이름 중복 "${p.name}"`);
+          if (p.preferred !== undefined && (!Array.isArray(p.preferred) || p.preferred.some((c) => typeof c !== 'string')))
+            errors.push(`${at}: preferred는 컴포넌트 id 배열이어야 합니다`);
+          if (p.type === 'variant') {
+            const values = p.values;
+            if (!Array.isArray(values) || !values.length || values.some((v) => typeof v !== 'string' || !v))
+              errors.push(`${at}: variant 속성에는 values(비어 있지 않은 문자열 배열)가 필요합니다`);
+            else if (new Set(values).size !== values.length) errors.push(`${at}: values에 같은 값이 두 번 있습니다`);
+            return;
+          }
+          if (typeof p.layer !== 'string') return errors.push(`${at}: ${p.type} 속성에는 layer가 필요합니다`);
+          // Layers inside a nested instance ("<instance>::<layer>") are checked when that main is read.
+          if (p.layer.includes('::')) return;
+          const layer = layers.find((l) => l.id === p.layer);
+          if (!layer) errors.push(`${at}: layer "${p.layer}"가 이 컴포넌트 안에 없습니다`);
+          else if (p.type === 'text' && layer.type !== 'text') errors.push(`${at}: text 속성은 text 레이어에 연결해야 합니다`);
+          else if (p.type === 'swap' && layer.type !== 'instance') errors.push(`${at}: swap 속성은 instance 레이어에 연결해야 합니다`);
+          else if (p.type === 'slot' && layer.type !== 'frame') errors.push(`${at}: slot 속성은 frame 레이어에 연결해야 합니다`);
+        });
     }
     checkValues(node, node.values, `${where}.values`);
     const hasAxes = Array.isArray(node.props) && node.props.some((p) => p?.type === 'variant');
@@ -479,7 +486,8 @@ export function validateDoc(value: unknown): string[] {
           // Each variant is found by its values, so no two may share a combination.
           const seenCombos = new Map<string, string>();
           const axes = node.props!.filter((p) => p.type === 'variant');
-          const combo = (values: VariantValues | undefined, fallback: VariantValues) => axes.map((a) => `${a.name}=${values?.[a.name] ?? fallback[a.name]}`).join(', ');
+          const combo = (values: VariantValues | undefined, fallback: VariantValues) =>
+            axes.map((a) => `${a.name}=${values?.[a.name] ?? fallback[a.name]}`).join(', ');
           const own: VariantValues = Object.fromEntries(axes.map((a) => [a.name, node.values?.[a.name] ?? a.values![0]]));
           seenCombos.set(combo(own, own), node.id);
           node.variants.forEach((v, i) => {
@@ -525,20 +533,23 @@ export function validateDoc(value: unknown): string[] {
     }
     if (node.breakpoints !== undefined) {
       if (!topLevel || node.type !== 'frame' || !Array.isArray(node.breakpoints)) errors.push(`${where}: breakpoints는 최상위 frame의 배열로만 쓸 수 있습니다`);
-      else node.breakpoints.forEach((bp, i) => {
-        if (!isObject(bp) || typeof bp.name !== 'string' || !isNumber(bp.width)) errors.push(`${where}.breakpoints[${i}]: id, name, width가 필요합니다`);
-        else addContextId(bp.id, `${where}.breakpoints[${i}]`);
-        if (bp.overrides !== undefined && !isObject(bp.overrides)) errors.push(`${where}.breakpoints[${i}]: overrides는 객체여야 합니다`);
-      });
+      else
+        node.breakpoints.forEach((bp, i) => {
+          if (!isObject(bp) || typeof bp.name !== 'string' || !isNumber(bp.width)) errors.push(`${where}.breakpoints[${i}]: id, name, width가 필요합니다`);
+          else addContextId(bp.id, `${where}.breakpoints[${i}]`);
+          if (bp.overrides !== undefined && !isObject(bp.overrides)) errors.push(`${where}.breakpoints[${i}]: overrides는 객체여야 합니다`);
+        });
     }
     if (node.children !== undefined) {
       // An instance's children are its slot content.
-      if ((node.type !== 'frame' && node.type !== 'instance') || !Array.isArray(node.children)) errors.push(`${where}: children은 frame 또는 instance(슬롯 내용)의 배열로만 쓸 수 있습니다`);
+      if ((node.type !== 'frame' && node.type !== 'instance') || !Array.isArray(node.children))
+        errors.push(`${where}: children은 frame 또는 instance(슬롯 내용)의 배열로만 쓸 수 있습니다`);
       else node.children.forEach((c, i) => visit(c, `${where}.children[${i}]`, false));
     }
   };
   doc.nodes.forEach((n, i) => visit(n, `nodes[${i}]`, true));
-  if (doc.reducedMotion !== undefined && !['user', 'ignore', 'always'].includes(doc.reducedMotion)) errors.push('reducedMotion은 user, ignore, always 중 하나여야 합니다');
+  if (doc.reducedMotion !== undefined && !['user', 'ignore', 'always'].includes(doc.reducedMotion))
+    errors.push('reducedMotion은 user, ignore, always 중 하나여야 합니다');
   errors.push(...pageTransitionErrors(doc.pageTransition, 'pageTransition'));
 
   const checkVariant = (owner: DesignNode, key: 'variant' | 'hoverVariant', main: DesignNode | undefined, where: string) => {
@@ -578,7 +589,8 @@ export function validateDoc(value: unknown): string[] {
     if (node.variant !== undefined && node.values !== undefined) errors.push(`${where}: variant와 values는 함께 쓸 수 없습니다`);
     if (main) checkValues(main, node.values, `${where}.values`);
     else if (node.values !== undefined && !isValues(node.values)) errors.push(`${where}: values는 문자열 값을 가진 객체여야 합니다`);
-    if (main && node.children?.length && !main.props?.some((p) => p?.type === 'slot')) errors.push(`${where}: children(슬롯 내용)은 slot 속성이 있는 컴포넌트의 인스턴스에만 쓸 수 있습니다`);
+    if (main && node.children?.length && !main.props?.some((p) => p?.type === 'slot'))
+      errors.push(`${where}: children(슬롯 내용)은 slot 속성이 있는 컴포넌트의 인스턴스에만 쓸 수 있습니다`);
     for (const [key, o] of Object.entries(isObject(node.overrides) ? node.overrides! : {})) {
       if (!isObject(o)) errors.push(`${where}.overrides.${key}: 객체여야 합니다`);
       else if (o.componentId !== undefined && typeof o.componentId !== 'string') errors.push(`${where}.overrides.${key}: componentId는 문자열이어야 합니다`);
@@ -606,7 +618,8 @@ function migrate(raw: unknown): unknown {
   const fix = (node: DesignNode): DesignNode => {
     if (!isObject(node)) return node;
     let next = Array.isArray(node.children) ? { ...node, children: node.children.map(fix) } : node;
-    if (next.component && Array.isArray(next.variants) && next.variants.some((v) => isObject(v) && v.values === undefined && typeof v.name === 'string')) next = migrateVariants(next);
+    if (next.component && Array.isArray(next.variants) && next.variants.some((v) => isObject(v) && v.values === undefined && typeof v.name === 'string'))
+      next = migrateVariants(next);
     return next;
   };
   return { ...(raw as DesignDoc), nodes: (raw as DesignDoc).nodes.map(fix) };
@@ -634,7 +647,10 @@ function migrateVariants(main: DesignNode): DesignNode {
       for (const part of name.split(',')) {
         const [key, val] = part.split('=').map((t) => t.trim());
         const axis = axes.find((a) => a.name === key);
-        if (axis && val) { add(axis, val); values[key] = val; }
+        if (axis && val) {
+          add(axis, val);
+          values[key] = val;
+        }
       }
     } else if (axes.length === 1) {
       add(axes[0], name);
@@ -767,8 +783,13 @@ export function cloneNode(node: DesignNode): DesignNode {
         return { ...v, id, overrides: rekey(v.overrides) };
       });
       if (typeof n.hoverVariant === 'string') next.hoverVariant = contexts.get(n.hoverVariant);
-      const ref = <T>(r: T) => (typeof r === 'string' ? contexts.get(r) ?? r : r);
-      if (n.interactions) next.interactions = n.interactions.map((ix) => ({ ...ix, ...(ix.from !== undefined && { from: ref(ix.from) }), ...(ix.to !== undefined && { to: ref(ix.to) }) }));
+      const ref = <T>(r: T) => (typeof r === 'string' ? (contexts.get(r) ?? r) : r);
+      if (n.interactions)
+        next.interactions = n.interactions.map((ix) => ({
+          ...ix,
+          ...(ix.from !== undefined && { from: ref(ix.from) }),
+          ...(ix.to !== undefined && { to: ref(ix.to) }),
+        }));
     }
     if (n.props) next.props = n.props.map((p) => (p.layer === undefined ? p : { ...p, layer: key(p.layer) }));
     return next;

@@ -3,7 +3,21 @@ import type { ReactNode } from 'react';
 import { Icon } from './Icons';
 import type { IconName } from './Icons';
 
-export function NumberField({ label, value, onChange, min, step = 1, aria }: { label: string; value: number; onChange: (n: number) => void; min?: number; step?: number; aria?: string }) {
+export function NumberField({
+  label,
+  value,
+  onChange,
+  min,
+  step = 1,
+  aria,
+}: {
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+  min?: number;
+  step?: number;
+  aria?: string;
+}) {
   const [draft, setDraft] = useState<string | null>(null);
   const clamp = (n: number) => (min === undefined ? n : Math.max(min, n));
   const scrub = (e: React.PointerEvent) => {
@@ -26,7 +40,9 @@ export function NumberField({ label, value, onChange, min, step = 1, aria }: { l
   };
   return (
     <label className="field">
-      <span className="field-label" onPointerDown={scrub}>{label}</span>
+      <span className="field-label" onPointerDown={scrub}>
+        {label}
+      </span>
       <input
         aria-label={aria ?? label}
         value={draft ?? String(Number(value.toFixed(2)))}
@@ -71,12 +87,29 @@ export function ColorField({ value, onChange, label, swatch }: { value: string; 
 export function Section({ title, icon, action, children }: { title: string; icon?: IconName; action?: ReactNode; children?: ReactNode }) {
   return (
     <section className="section">
-      <header>{icon ? <h3 className="with-icon"><Icon name={icon} size={12} /><span>{title}</span></h3> : <h3>{title}</h3>}{action}</header>
+      <header>
+        {icon ? (
+          <h3 className="with-icon">
+            <Icon name={icon} size={12} />
+            <span>{title}</span>
+          </h3>
+        ) : (
+          <h3>{title}</h3>
+        )}
+        {action}
+      </header>
       {children}
     </section>
   );
 }
 
-export const AddButton = ({ onClick, label }: { onClick: () => void; label: string }) => <button className="icon-btn" aria-label={label} onClick={onClick}><Icon name="plus" size={13} /></button>;
-export const RemoveButton = ({ onClick, label }: { onClick: () => void; label: string }) => <button className="icon-btn" aria-label={label} onClick={onClick}><Icon name="minus" size={13} /></button>;
-
+export const AddButton = ({ onClick, label }: { onClick: () => void; label: string }) => (
+  <button className="icon-btn" aria-label={label} onClick={onClick}>
+    <Icon name="plus" size={13} />
+  </button>
+);
+export const RemoveButton = ({ onClick, label }: { onClick: () => void; label: string }) => (
+  <button className="icon-btn" aria-label={label} onClick={onClick}>
+    <Icon name="minus" size={13} />
+  </button>
+);

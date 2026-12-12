@@ -30,13 +30,17 @@ export function MediaPlayer({ node, still = false }: { node: DesignNode; still?:
         playsInline
         style={{ objectFit: opts.fit }}
         onError={() => setFailed('비디오를 불러오지 못했습니다')}
-        ref={(v) => { if (v) v.playbackRate = opts.speed; }}
+        ref={(v) => {
+          if (v) v.playbackRate = opts.speed;
+        }}
       />
     );
   }
-  return node.type === 'lottie'
-    ? <Lottie key={key} src={src} opts={opts} still={still} onError={setFailed} />
-    : <Rive key={key} src={src} opts={opts} still={still} onError={setFailed} />;
+  return node.type === 'lottie' ? (
+    <Lottie key={key} src={src} opts={opts} still={still} onError={setFailed} />
+  ) : (
+    <Rive key={key} src={src} opts={opts} still={still} onError={setFailed} />
+  );
 }
 
 function Placeholder({ label, note }: { label: string; note: string }) {
@@ -48,7 +52,12 @@ function Placeholder({ label, note }: { label: string; note: string }) {
   );
 }
 
-interface PlayerProps { src: string; opts: MediaOptions; still: boolean; onError: (message: string) => void }
+interface PlayerProps {
+  src: string;
+  opts: MediaOptions;
+  still: boolean;
+  onError: (message: string) => void;
+}
 
 /**
  * Parsed Lottie files by source. Frames far off screen leave the DOM and come back as the view moves, and parsing a
@@ -105,8 +114,14 @@ function Lottie({ src, opts, still, onError }: PlayerProps) {
           };
         }
       })
-      .catch(() => { if (!dead) onError('Lottie JSON을 불러오지 못했습니다'); });
-    return () => { dead = true; stopWatching(); anim?.destroy(); };
+      .catch(() => {
+        if (!dead) onError('Lottie JSON을 불러오지 못했습니다');
+      });
+    return () => {
+      dead = true;
+      stopWatching();
+      anim?.destroy();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src, settings]);
   return <div ref={ref} className="fill" />;
@@ -133,14 +148,22 @@ function Rive({ src, opts, still, onError }: PlayerProps) {
           autoplay: opts.autoplay && !still,
           layout: new R.Layout({ fit: opts.fit as never, alignment: R.Alignment.Center }),
           onLoad: () => r.resizeDrawingSurfaceToCanvas(),
-          onLoadError: () => { if (!dead) onError('Rive 파일을 불러오지 못했습니다'); },
+          onLoadError: () => {
+            if (!dead) onError('Rive 파일을 불러오지 못했습니다');
+          },
         });
         rive = r;
         observer = new ResizeObserver(() => r.resizeDrawingSurfaceToCanvas());
         observer.observe(canvas);
       })
-      .catch(() => { if (!dead) onError('Rive 파일을 불러오지 못했습니다'); });
-    return () => { dead = true; observer?.disconnect(); rive?.cleanup(); };
+      .catch(() => {
+        if (!dead) onError('Rive 파일을 불러오지 못했습니다');
+      });
+    return () => {
+      dead = true;
+      observer?.disconnect();
+      rive?.cleanup();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src, settings]);
   return <canvas ref={ref} className="fill" />;

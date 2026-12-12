@@ -19,14 +19,41 @@ const BP_KEYS = ['x', 'y', 'width', 'height', 'widthMode', 'heightMode', 'hidden
 const INSTANCE_KEYS = [...BP_KEYS, 'text', 'src'] as const;
 /** Interactions and effects are the same in every breakpoint and variant. */
 const MOTION_FIELDS = [
-  'link', 'hover', 'press', 'appear', 'loop', 'scrollTransform', 'scrollSpeed', 'ticker', 'textEffect', 'position', 'pin',
-  'scrollSection', 'overlay', 'pageTransition', 'interactions', 'transition',
+  'link',
+  'hover',
+  'press',
+  'appear',
+  'loop',
+  'scrollTransform',
+  'scrollSpeed',
+  'ticker',
+  'textEffect',
+  'position',
+  'pin',
+  'scrollSection',
+  'overlay',
+  'pageTransition',
+  'interactions',
+  'transition',
 ] as const;
 const SHARED_KEYS = ['text', 'src', 'media', 'name', 'locked', ...MOTION_FIELDS] as const;
 // A variant may change content too, so only these stay the same in every variant.
 const VARIANT_SHARED_KEYS = ['name', 'locked', 'media', ...MOTION_FIELDS] as const;
 /** What an instance takes from its main unless it sets its own. */
-const INHERITED = ['link', 'hover', 'press', 'appear', 'loop', 'scrollTransform', 'scrollSpeed', 'ticker', 'position', 'pin', 'scrollSection', 'transition'] as const;
+const INHERITED = [
+  'link',
+  'hover',
+  'press',
+  'appear',
+  'loop',
+  'scrollTransform',
+  'scrollSpeed',
+  'ticker',
+  'position',
+  'pin',
+  'scrollSection',
+  'transition',
+] as const;
 type Key = (typeof INSTANCE_KEYS)[number] | (typeof SHARED_KEYS)[number];
 type Diff = Record<string, unknown>;
 
@@ -113,7 +140,8 @@ function liftStructural(layers: DesignNode[], ...sources: Record<string, NodeOve
       for (const [key, o] of Object.entries(source)) {
         if (o.componentId === undefined && o.values === undefined) continue;
         if (key === layer.id) {
-          if (o.componentId !== undefined && o.componentId !== next.componentId) next = { ...next, componentId: o.componentId, values: undefined, variant: undefined };
+          if (o.componentId !== undefined && o.componentId !== next.componentId)
+            next = { ...next, componentId: o.componentId, values: undefined, variant: undefined };
           if (o.values) next = { ...next, values: { ...next.values, ...o.values }, variant: undefined };
         } else if (key.startsWith(`${layer.id}${SEP}`)) {
           const inner = key.slice(layer.id.length + SEP.length);
@@ -168,23 +196,30 @@ export function expand(nodes: DesignNode[], components = collectComponents(nodes
   };
 
   const expandOne = (node: DesignNode, stack: string[]): DesignNode => {
-      if (node.type !== 'instance') {
-        if (!node.children) return node;
-        const children = go(node.children, stack);
-        return children === node.children ? node : { ...node, children };
-      }
-      const main = node.componentId ? components.get(node.componentId) : undefined;
-      if (!main || stack.includes(main.id)) {
-        return { ...ownOf(node), type: 'frame', name: node.name ?? 'Missing component', instanceOf: node.componentId ?? '', style: { background: '#ff3b6b22', border: '1px dashed #ff3b6b' }, children: [] };
-      }
-      const variantId = shownVariant(main, node);
-      const shown = instanceView(node, main, variantId, stack);
-      const hoverId = hoverTarget(main, node);
-      const out = !hoverId || hoverId === variantId ? shown : { ...shown, hoverState: instanceView(node, main, hoverId, stack) };
-      const reach = reachableStates(main, node);
-      if (!reach) return out;
-      const views = reach.states.map((s, i) => (i === 0 ? shown : instanceView(node, main, s ?? undefined, stack)));
-      return { ...out, machine: { views, moves: reach.moves } };
+    if (node.type !== 'instance') {
+      if (!node.children) return node;
+      const children = go(node.children, stack);
+      return children === node.children ? node : { ...node, children };
+    }
+    const main = node.componentId ? components.get(node.componentId) : undefined;
+    if (!main || stack.includes(main.id)) {
+      return {
+        ...ownOf(node),
+        type: 'frame',
+        name: node.name ?? 'Missing component',
+        instanceOf: node.componentId ?? '',
+        style: { background: '#ff3b6b22', border: '1px dashed #ff3b6b' },
+        children: [],
+      };
+    }
+    const variantId = shownVariant(main, node);
+    const shown = instanceView(node, main, variantId, stack);
+    const hoverId = hoverTarget(main, node);
+    const out = !hoverId || hoverId === variantId ? shown : { ...shown, hoverState: instanceView(node, main, hoverId, stack) };
+    const reach = reachableStates(main, node);
+    if (!reach) return out;
+    const views = reach.states.map((s, i) => (i === 0 ? shown : instanceView(node, main, s ?? undefined, stack)));
+    return { ...out, machine: { views, moves: reach.moves } };
   };
 
   /** The instance as it looks in one variant: main, then that variant's changes, then the instance's own. */
@@ -203,8 +238,12 @@ export function expand(nodes: DesignNode[], components = collectComponents(nodes
       const o = applyOverride(applyOverride(layer, variant[layer.id]), overrides[layer.id]);
       const content = slots.get(layer.id);
       return {
-        ...o, id: `${node.id}${SEP}${layer.id}`, component: undefined, expose: undefined,
-        children: content ? go(content, inner) : o.children?.map(prefix), hoverState: o.hoverState && prefix(o.hoverState),
+        ...o,
+        id: `${node.id}${SEP}${layer.id}`,
+        component: undefined,
+        expose: undefined,
+        children: content ? go(content, inner) : o.children?.map(prefix),
+        hoverState: o.hoverState && prefix(o.hoverState),
         machine: o.machine && { ...o.machine, views: o.machine.views.map(prefix) },
       };
     };
@@ -235,8 +274,16 @@ export function expand(nodes: DesignNode[], components = collectComponents(nodes
 
 /** What an instance root takes from itself rather than from its main. */
 const ownOf = (node: DesignNode) => ({
-  id: node.id, x: node.x, y: node.y, width: node.width, height: node.height,
-  widthMode: node.widthMode, heightMode: node.heightMode, hidden: node.hidden, locked: node.locked, slot: node.slot,
+  id: node.id,
+  x: node.x,
+  y: node.y,
+  width: node.width,
+  height: node.height,
+  widthMode: node.widthMode,
+  heightMode: node.heightMode,
+  hidden: node.hidden,
+  locked: node.locked,
+  slot: node.slot,
 });
 
 /** Applies overrides by layer id; layers without one stay the same objects. */
@@ -259,7 +306,11 @@ function memo2<A extends object, B extends object, R>(fn: (a: A, b: B) => R): (a
 }
 
 /** A page as it looks at one breakpoint. */
-export const breakpointView = memo2((page: DesignNode, bp: Breakpoint): DesignNode => ({ ...applyOverridesDeep(page, bp.overrides ?? {}), width: bp.width, widthMode: 'fixed' }));
+export const breakpointView = memo2((page: DesignNode, bp: Breakpoint): DesignNode => ({
+  ...applyOverridesDeep(page, bp.overrides ?? {}),
+  width: bp.width,
+  widthMode: 'fixed',
+}));
 /** A main component (already expanded) as it looks in one of its variants. */
 export const variantView = memo2((main: DesignNode, variant: ComponentVariant): DesignNode => applyOverridesDeep(main, variant.overrides ?? {}));
 
@@ -267,9 +318,7 @@ export const variantView = memo2((main: DesignNode, variant: ComponentVariant): 
  * Where edits go while a breakpoint or variant is active. `owner` is the page or main component
  * whose layers the context changes; layers elsewhere are edited in the shared design.
  */
-export type EditContext =
-  | { kind: 'breakpoint'; owner: DesignNode; entry: Breakpoint }
-  | { kind: 'variant'; owner: DesignNode; entry: ComponentVariant };
+export type EditContext = { kind: 'breakpoint'; owner: DesignNode; entry: Breakpoint } | { kind: 'variant'; owner: DesignNode; entry: ComponentVariant };
 
 export function findContext(nodes: DesignNode[], id: string | null): EditContext | undefined {
   if (!id) return;
@@ -444,8 +493,16 @@ export function createComponent(doc: DesignDoc, id: string): { doc: DesignDoc; i
     return { doc: { ...doc, nodes: updateNodes(doc.nodes, [id], (n) => ({ ...n, component: true })) }, id };
   }
   const wrapper: DesignNode = {
-    id: newId('component'), type: 'frame', name: node.name ?? 'Component', component: true,
-    x: node.x, y: node.y, width: node.width, height: node.height, widthMode: 'hug', heightMode: 'hug',
+    id: newId('component'),
+    type: 'frame',
+    name: node.name ?? 'Component',
+    component: true,
+    x: node.x,
+    y: node.y,
+    width: node.width,
+    height: node.height,
+    widthMode: 'hug',
+    heightMode: 'hug',
     layout: { ...DEFAULT_LAYOUT, gap: 0, padding: 0 },
     children: [{ ...node, x: 0, y: 0 }],
   };
@@ -454,8 +511,16 @@ export function createComponent(doc: DesignDoc, id: string): { doc: DesignDoc; i
 
 export function makeInstance(main: DesignNode, x: number, y: number, values?: VariantValues): DesignNode {
   return {
-    id: newId('instance'), type: 'instance', componentId: main.id, name: main.name,
-    x, y, width: main.width, height: main.height, widthMode: main.widthMode, heightMode: main.heightMode,
+    id: newId('instance'),
+    type: 'instance',
+    componentId: main.id,
+    name: main.name,
+    x,
+    y,
+    width: main.width,
+    height: main.height,
+    widthMode: main.widthMode,
+    heightMode: main.heightMode,
     ...(values && Object.keys(values).length && { values }),
   };
 }
@@ -463,7 +528,7 @@ export function makeInstance(main: DesignNode, x: number, y: number, values?: Va
 /** Replaces an instance with an ordinary copy of what it shows, in the variant it shows. */
 export function detachInstance(doc: DesignDoc, id: string): { doc: DesignDoc; id: string } {
   const resolved = findNode(expand(doc.nodes), id);
-  if (!resolved?.instanceOf || !parentOf(doc.nodes, id) && !doc.nodes.some((n) => n.id === id)) return { doc, id };
+  if (!resolved?.instanceOf || (!parentOf(doc.nodes, id) && !doc.nodes.some((n) => n.id === id))) return { doc, id };
   const renamed = new Map<string, string>();
   const strip = (n: DesignNode): DesignNode => {
     const { instanceOf: _drop, hoverState: _hover, machine: _machine, slot: _slot, transition: _transition, interactions: _ix, ...rest } = n;

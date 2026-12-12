@@ -14,11 +14,19 @@ function docWith(tokens: unknown[], extra: Record<string, unknown> = {}) {
     version: 2,
     ...extra,
     tokens,
-    nodes: [{
-      id: 'home', type: 'frame', name: 'Home', x: 0, y: 0, width: 400, height: 300,
-      style: { background: 'var(--token-brand)', gap: 'var(--token-space)' },
-      layout: { direction: 'column', gap: 4, padding: 8, align: 'start', justify: 'start' },
-    }],
+    nodes: [
+      {
+        id: 'home',
+        type: 'frame',
+        name: 'Home',
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 300,
+        style: { background: 'var(--token-brand)', gap: 'var(--token-space)' },
+        layout: { direction: 'column', gap: 4, padding: 8, align: 'start', justify: 'start' },
+      },
+    ],
   };
 }
 const BRAND = { id: 'brand', name: 'Brand', kind: 'color', value: '#6366f1', dark: '#a5b4fc' };
@@ -72,7 +80,11 @@ test('saving keeps each token value type', () => {
 });
 
 test('export writes --token variables for the theme, and gap bindings win over the stack number', () => {
-  const tokens = [BRAND, { id: 'space', name: 'Space', kind: 'number', value: 12, dark: 16 }, { id: 'font', name: 'Font', kind: 'string', value: 'Pretendard' }];
+  const tokens = [
+    BRAND,
+    { id: 'space', name: 'Space', kind: 'number', value: 12, dark: 16 },
+    { id: 'font', name: 'Font', kind: 'string', value: 'Pretendard' },
+  ];
   const light = exportHtml(parseDoc(JSON.stringify(docWith(tokens))).doc!);
   assert.ok(light.includes(':root{--token-brand:#6366f1;--token-space:12px;--token-font:Pretendard}'), light.slice(0, 600));
   const dark = parseDoc(JSON.stringify(docWith(tokens, { theme: 'dark' }))).doc!;

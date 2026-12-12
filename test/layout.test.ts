@@ -15,11 +15,20 @@ function docWith(layout: Record<string, unknown>, extra: Partial<DesignNode> = {
   return {
     version: 2,
     ...(tokens && { tokens }),
-    nodes: [{
-      id: 'home', type: 'frame', name: 'Home', x: 0, y: 0, width: 400, height: 300,
-      layout: { ...BASE, ...layout }, ...extra,
-      children: [box('a', { widthMode: 'fill' }), box('b'), box('c')],
-    }],
+    nodes: [
+      {
+        id: 'home',
+        type: 'frame',
+        name: 'Home',
+        x: 0,
+        y: 0,
+        width: 400,
+        height: 300,
+        layout: { ...BASE, ...layout },
+        ...extra,
+        children: [box('a', { widthMode: 'fill' }), box('b'), box('c')],
+      },
+    ],
   };
 }
 const parsed = (doc: unknown) => {
@@ -65,7 +74,10 @@ test('per-side padding overrides the shared padding and comes after it', () => {
 });
 
 test('design value bindings in style win over the stack numbers', () => {
-  const tokens = [{ id: 'sp', name: 'Space', kind: 'number', value: 12 }, { id: 'pad', name: 'Pad', kind: 'number', value: 20 }];
+  const tokens = [
+    { id: 'sp', name: 'Space', kind: 'number', value: 12 },
+    { id: 'pad', name: 'Pad', kind: 'number', value: 20 },
+  ];
   const style = { padding: 'var(--token-pad)', rowGap: 'var(--token-sp)', paddingBottom: 'var(--token-sp)' };
   const doc = parsed(docWith({ direction: 'grid', columns: 2, rowGap: 3, paddingTop: 2 }, { style }, tokens));
   const css = nodeCss(doc.nodes[0]);

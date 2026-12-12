@@ -102,9 +102,18 @@ fn workspace_recents() -> Vec<RecentInfo> {
         .into_iter()
         .map(|r| {
             let meta = std::fs::metadata(michelangelo_shared::design_file(&r.path)).ok();
-            let modified_at = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
+            let modified_at =
+                meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64);
             let thumbnail = std::fs::read(thumbnail_file(&r.path)).ok().map(|b| format!("data:image/jpeg;base64,{}", base64(&b)));
-            RecentInfo { path: r.path.to_string_lossy().into_owned(), name: r.name, opened_at: r.opened_at, exists: meta.is_some(), size: meta.map(|m| m.len()), modified_at, thumbnail }
+            RecentInfo {
+                path: r.path.to_string_lossy().into_owned(),
+                name: r.name,
+                opened_at: r.opened_at,
+                exists: meta.is_some(),
+                size: meta.map(|m| m.len()),
+                modified_at,
+                thumbnail,
+            }
         })
         .collect()
 }
@@ -316,11 +325,11 @@ fn show_mcp_setup(app: &AppHandle) {
         "터미널에서 아래 명령을 한 번 실행하면 Claude Code나 Codex가 MCP로 지금 열린(마지막으로 연) 디자인을 읽고 고칠 수 있습니다. 바뀐 내용은 열려 있는 앱에 바로 보입니다.\n\nClaude Code:\n{claude}\n\nCodex:\n{codex}"
     );
     let handle = app.clone();
-    let mut dialog = app
-        .dialog()
-        .message(detail)
-        .title("Claude·Codex에서 Michelangelo 사용하기")
-        .buttons(MessageDialogButtons::YesNoCancelCustom(copy_claude.into(), copy_codex.into(), "닫기".into()));
+    let mut dialog = app.dialog().message(detail).title("Claude·Codex에서 Michelangelo 사용하기").buttons(MessageDialogButtons::YesNoCancelCustom(
+        copy_claude.into(),
+        copy_codex.into(),
+        "닫기".into(),
+    ));
     if let Some(win) = app.get_webview_window("main") {
         dialog = dialog.parent(&win);
     }
@@ -339,17 +348,8 @@ fn show_mcp_setup(app: &AppHandle) {
 }
 
 fn build_menu(app: &AppHandle) -> tauri::Result<()> {
-    let app_menu = SubmenuBuilder::new(app, "Michelangelo")
-        .about(None)
-        .separator()
-        .services()
-        .separator()
-        .hide()
-        .hide_others()
-        .show_all()
-        .separator()
-        .quit()
-        .build()?;
+    let app_menu =
+        SubmenuBuilder::new(app, "Michelangelo").about(None).separator().services().separator().hide().hide_others().show_all().separator().quit().build()?;
     let file = SubmenuBuilder::new(app, "파일")
         .item(&MenuItemBuilder::with_id("home", "시작 화면 (새로 만들기·최근 항목)").accelerator("CmdOrCtrl+N").build(app)?)
         .item(&MenuItemBuilder::with_id("open", "폴더 열기…").accelerator("CmdOrCtrl+O").build(app)?)
@@ -408,10 +408,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<()> {
         .on_navigation(|url| matches!(url.scheme(), "tauri") || url.host_str() == Some("tauri.localhost") || url.host_str() == Some("localhost"))
         .on_new_window(|_url, _features| NewWindowResponse::Deny);
     #[cfg(target_os = "macos")]
-    let builder = builder
-        .title_bar_style(TitleBarStyle::Overlay)
-        .hidden_title(true)
-        .traffic_light_position(tauri::LogicalPosition::new(14.0, 13.0));
+    let builder = builder.title_bar_style(TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(14.0, 13.0));
     builder.build()?;
     Ok(())
 }

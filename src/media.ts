@@ -75,14 +75,19 @@ export function mediaErrors(node: DesignNode, where: string): string[] {
     else if (!node.media || typeof node.media !== 'object' || Array.isArray(node.media)) errors.push(`${where}: media는 객체여야 합니다`);
     else {
       const m = node.media as Record<string, unknown>;
-      for (const k of ['autoplay', 'loop', 'muted', 'controls']) if (m[k] !== undefined && typeof m[k] !== 'boolean') errors.push(`${where}: media.${k}는 true 또는 false여야 합니다`);
-      for (const k of ['poster', 'artboard', 'stateMachine', 'animation']) if (m[k] !== undefined && typeof m[k] !== 'string') errors.push(`${where}: media.${k}는 문자열이어야 합니다`);
-      if (m.fit !== undefined && !(MEDIA_FITS as readonly unknown[]).includes(m.fit)) errors.push(`${where}: media.fit은 ${MEDIA_FITS.join(', ')} 중 하나여야 합니다`);
+      for (const k of ['autoplay', 'loop', 'muted', 'controls'])
+        if (m[k] !== undefined && typeof m[k] !== 'boolean') errors.push(`${where}: media.${k}는 true 또는 false여야 합니다`);
+      for (const k of ['poster', 'artboard', 'stateMachine', 'animation'])
+        if (m[k] !== undefined && typeof m[k] !== 'string') errors.push(`${where}: media.${k}는 문자열이어야 합니다`);
+      if (m.fit !== undefined && !(MEDIA_FITS as readonly unknown[]).includes(m.fit))
+        errors.push(`${where}: media.fit은 ${MEDIA_FITS.join(', ')} 중 하나여야 합니다`);
       if (m.speed !== undefined && !(typeof m.speed === 'number' && m.speed > 0)) errors.push(`${where}: media.speed는 0보다 큰 숫자여야 합니다`);
     }
   }
   if (isMedia(node.type) && node.src !== undefined && node.src.trim() && !MEDIA_SRC[node.type].test(node.src.trim())) {
-    const allowed = { video: 'https: 또는 data:video/', lottie: 'https: 또는 data:application/json', rive: 'https: 또는 data:application/octet-stream' }[node.type];
+    const allowed = { video: 'https: 또는 data:video/', lottie: 'https: 또는 data:application/json', rive: 'https: 또는 data:application/octet-stream' }[
+      node.type
+    ];
     errors.push(`${where}: ${node.type}의 src는 ${allowed} URL이어야 합니다`);
   }
   return errors;
@@ -96,9 +101,14 @@ export function readFileAsSrc(file: File, kind: MediaType | 'image'): Promise<st
     reader.onload = () => {
       const url = String(reader.result);
       const base64 = url.slice(url.indexOf(',') + 1);
-      const mime = kind === 'image'
-        ? (file.type.startsWith('image/') ? file.type : 'image/png')
-        : kind === 'video' && file.type.startsWith('video/') ? file.type : MEDIA_MIME[kind];
+      const mime =
+        kind === 'image'
+          ? file.type.startsWith('image/')
+            ? file.type
+            : 'image/png'
+          : kind === 'video' && file.type.startsWith('video/')
+            ? file.type
+            : MEDIA_MIME[kind];
       resolve(`data:${mime};base64,${base64}`);
     };
     reader.readAsDataURL(file);

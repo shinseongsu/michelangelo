@@ -23,7 +23,7 @@ export function nodeCss(node: DesignNode, parent?: DesignNode, site = false): Cs
   const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
   // The canvas is one transformed layer, where fixed would act like absolute anyway; only the site pins to the window.
-  css.position = pos === 'fixed' ? (site ? 'fixed' : 'absolute') : pos ?? (inFlow ? 'relative' : 'absolute');
+  css.position = pos === 'fixed' ? (site ? 'fixed' : 'absolute') : (pos ?? (inFlow ? 'relative' : 'absolute'));
   if (!inFlow) {
     if (finite(pin.right) && !finite(pin.left)) css.right = pin.right;
     else css.left = finite(pin.left) ? pin.left : node.x;
@@ -75,11 +75,11 @@ function pageCss(page: DesignNode): Css {
 
 const UNITLESS = new Set(['opacity', 'fontWeight', 'lineHeight', 'zIndex', 'flex', 'flexGrow', 'flexShrink', 'order']);
 
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 const kebab = (key: string) => key.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-const cssValue = (key: string, value: string | number) => String(typeof value === 'number' && !UNITLESS.has(key) ? `${value}px` : value).replace(/[;{}<>]/g, '');
+const cssValue = (key: string, value: string | number) =>
+  String(typeof value === 'number' && !UNITLESS.has(key) ? `${value}px` : value).replace(/[;{}<>]/g, '');
 
 function declarations(css: Css): Record<string, string> {
   const out: Record<string, string> = {};
@@ -89,7 +89,10 @@ function declarations(css: Css): Record<string, string> {
   return out;
 }
 
-const block = (decls: Record<string, string>) => Object.entries(decls).map(([k, v]) => `${k}:${v}`).join(';');
+const block = (decls: Record<string, string>) =>
+  Object.entries(decls)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(';');
 
 /**
  * Declarations that turn `base` into `alt`; properties `alt` lacks go back to the browser default. The reverts come
@@ -202,7 +205,14 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
   };
   let counter = 0;
 
-  const renderNode = (node: DesignNode, parent: DesignNode | undefined, variants: MediaView[], scoped: ScopedView[], insideLink: boolean, kind: 'page' | 'overlay' | 'layer'): string => {
+  const renderNode = (
+    node: DesignNode,
+    parent: DesignNode | undefined,
+    variants: MediaView[],
+    scoped: ScopedView[],
+    insideLink: boolean,
+    kind: 'page' | 'overlay' | 'layer',
+  ): string => {
     const cls = `n${counter++}`;
     const isPage = kind === 'page';
     const cssOf = (n: DesignNode, p?: DesignNode) => (isPage ? pageCss(n) : kind === 'overlay' ? overlayCss(n) : nodeCss(n, p, true));
@@ -217,7 +227,9 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
     const mine: ScopedView[] = [];
     const own = node.transition ? timing(node.transition) : undefined;
     if (node.hoverState) mine.push({ scope: `.${cls}:hover`, node: node.hoverState, parent, timing: own ?? LEGACY_ALL });
-    node.machine?.views.forEach((v, k) => { if (k) mine.push({ scope: `.${cls}[data-v="${k}"]`, node: v, parent, timing: own ?? timing(undefined) }); });
+    node.machine?.views.forEach((v, k) => {
+      if (k) mine.push({ scope: `.${cls}[data-v="${k}"]`, node: v, parent, timing: own ?? timing(undefined) });
+    });
     const states = [...scoped, ...mine];
     const selector = (h: ScopedView) => (mine.includes(h) ? h.scope : `${h.scope} .${cls}`);
     for (const h of states) {
@@ -239,52 +251,78 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
     if (node.appear) {
       const a = node.appear;
       const trigger = a.trigger === 'scroll' ? 'inView' : (APPEAR_TRIGGERS as readonly string[]).includes(a.trigger) ? a.trigger : 'load';
-      attrs.push(dataAttr('appear', {
-        tr: trigger,
-        from: appearFrom(a),
-        ...(a.exit && { exit: motionData(a.exit) }),
-        th: Math.min(1, Math.max(0, num(a.threshold, 0.15))),
-        off: num(a.offset, 0),
-        rp: a.replay === true,
-        t: timingData(appearTiming(a)),
-      }));
+      attrs.push(
+        dataAttr('appear', {
+          tr: trigger,
+          from: appearFrom(a),
+          ...(a.exit && { exit: motionData(a.exit) }),
+          th: Math.min(1, Math.max(0, num(a.threshold, 0.15))),
+          off: num(a.offset, 0),
+          rp: a.replay === true,
+          t: timingData(appearTiming(a)),
+        }),
+      );
     }
     if (node.loop?.to) {
-      attrs.push(dataAttr('loop', { to: motionData(node.loop.to), mirror: node.loop.type === 'mirror', t: timingData(timing(node.loop.transition, { type: 'ease', ease: 'easeInOut', duration: 1000 })) }));
+      attrs.push(
+        dataAttr('loop', {
+          to: motionData(node.loop.to),
+          mirror: node.loop.type === 'mirror',
+          t: timingData(timing(node.loop.transition, { type: 'ease', ease: 'easeInOut', duration: 1000 })),
+        }),
+      );
     }
     if (node.scrollTransform) {
       const s = node.scrollTransform;
       const page = s.trigger === 'page';
-      attrs.push(dataAttr('st', { tr: page ? 'page' : 'layer', s: num(s.start, 0), e: num(s.end, page ? 500 : 1), from: motionData(s.from), to: motionData(s.to) }));
+      attrs.push(
+        dataAttr('st', { tr: page ? 'page' : 'layer', s: num(s.start, 0), e: num(s.end, page ? 500 : 1), from: motionData(s.from), to: motionData(s.to) }),
+      );
     }
     if (node.scrollSpeed !== undefined) attrs.push(`data-ss="${num(node.scrollSpeed, 1)}"`);
     if (node.ticker) {
       const t = node.ticker;
       const dir = ['left', 'right', 'up', 'down'].includes(t.direction ?? '') ? t.direction : 'left';
-      attrs.push(dataAttr('ticker', { speed: Math.max(1, num(t.speed, 50)), dir, ...(t.gap !== undefined && { gap: num(t.gap, 0) }), ...(t.hoverSpeed !== undefined && { hover: Math.max(0, num(t.hoverSpeed, 0)) }) }));
+      attrs.push(
+        dataAttr('ticker', {
+          speed: Math.max(1, num(t.speed, 50)),
+          dir,
+          ...(t.gap !== undefined && { gap: num(t.gap, 0) }),
+          ...(t.hoverSpeed !== undefined && { hover: Math.max(0, num(t.hoverSpeed, 0)) }),
+        }),
+      );
     }
     if (node.textEffect && node.type === 'text') {
       const t = node.textEffect;
-      attrs.push(dataAttr('te', {
-        split: ['char', 'word', 'line'].includes(t.split ?? '') ? t.split : 'word',
-        st: Math.max(0, num(t.stagger, 40)),
-        tr: t.trigger === 'inView' ? 'inView' : 'load',
-        rp: t.replay === true,
-        from: t.initial ? motionData(t.initial) : { opacity: 0, y: 12 },
-        t: timingData(timing(t.transition)),
-      }));
+      attrs.push(
+        dataAttr('te', {
+          split: ['char', 'word', 'line'].includes(t.split ?? '') ? t.split : 'word',
+          st: Math.max(0, num(t.stagger, 40)),
+          tr: t.trigger === 'inView' ? 'inView' : 'load',
+          rp: t.replay === true,
+          from: t.initial ? motionData(t.initial) : { opacity: 0, y: 12 },
+          t: timingData(timing(t.transition)),
+        }),
+      );
     }
     if (node.machine) {
-      attrs.push('data-v="0"', dataAttr('ix', node.machine.moves.map(({ ix, go }) => ({
-        on: ix.on,
-        go,
-        ...(ix.delay !== undefined && { d: Math.max(0, num(ix.delay, 0)) }),
-        ...(ix.offset !== undefined && { off: num(ix.offset, 0) }),
-        ...(ix.overlay && { ov: ix.overlay }),
-        tg: ix.toggle !== false,
-        rp: ix.replay === true,
-        ...(ix.transition && { t: timingData(timing(ix.transition)) }),
-      }))), dataAttr('t', timingData(own ?? timing(undefined))));
+      attrs.push(
+        'data-v="0"',
+        dataAttr(
+          'ix',
+          node.machine.moves.map(({ ix, go }) => ({
+            on: ix.on,
+            go,
+            ...(ix.delay !== undefined && { d: Math.max(0, num(ix.delay, 0)) }),
+            ...(ix.offset !== undefined && { off: num(ix.offset, 0) }),
+            ...(ix.overlay && { ov: ix.overlay }),
+            tg: ix.toggle !== false,
+            rp: ix.replay === true,
+            ...(ix.transition && { t: timingData(timing(ix.transition)) }),
+          })),
+        ),
+        dataAttr('t', timingData(own ?? timing(undefined))),
+      );
     }
 
     let tag = 'div';
@@ -301,7 +339,8 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
         tag = 'a';
         attrs.push(`href="#${escapeHtml(encodeURIComponent(link.frame ?? link.section!))}"`);
         if (link.frame) attrs.push(`data-goto="${escapeHtml(link.frame)}"`);
-        if (link.section) attrs.push(`data-section="${escapeHtml(link.section)}"`, `data-smooth="${link.smooth === false ? 0 : 1}"`, `data-offset="${num(link.offset, 0)}"`);
+        if (link.section)
+          attrs.push(`data-section="${escapeHtml(link.section)}"`, `data-smooth="${link.smooth === false ? 0 : 1}"`, `data-offset="${num(link.offset, 0)}"`);
       } else if (url) {
         tag = 'a';
         attrs.push(`href="${escapeHtml(url)}"`);
@@ -310,15 +349,19 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
     }
 
     let content = (node.children ?? [])
-      .map((child, i) => renderNode(
-        child,
-        node,
-        variants.map((v) => ({ media: v.media, node: v.node.children![i], parent: v.node })),
-        // A variant may swap a nested instance, so its layers need not line up with these.
-        states.flatMap((h): ScopedView[] => (h.node.children?.[i]?.id === child.id ? [{ scope: h.scope, node: h.node.children[i], parent: h.node, timing: h.timing }] : [])),
-        insideLink || tag === 'a',
-        'layer',
-      ))
+      .map((child, i) =>
+        renderNode(
+          child,
+          node,
+          variants.map((v) => ({ media: v.media, node: v.node.children![i], parent: v.node })),
+          // A variant may swap a nested instance, so its layers need not line up with these.
+          states.flatMap((h): ScopedView[] =>
+            h.node.children?.[i]?.id === child.id ? [{ scope: h.scope, node: h.node.children[i], parent: h.node, timing: h.timing }] : [],
+          ),
+          insideLink || tag === 'a',
+          'layer',
+        ),
+      )
       .join('');
     if (node.type === 'text') {
       content = escapeHtml(node.text ?? '');
@@ -354,7 +397,14 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
       } else if (node.type === 'lottie') {
         content = `<div ${dataAttr('lottie', { ...where, auto: o.autoplay, loop: o.loop, speed: o.speed, par: lottieAspect(o.fit) })} role="img" aria-label="${escapeHtml(node.name ?? '')}" style="${fill}"></div>`;
       } else {
-        const rive = { ...where, auto: o.autoplay, fit: o.fit, ...(o.artboard && { ab: o.artboard }), ...(o.stateMachine && { sm: o.stateMachine }), ...(o.animation && { an: o.animation }) };
+        const rive = {
+          ...where,
+          auto: o.autoplay,
+          fit: o.fit,
+          ...(o.artboard && { ab: o.artboard }),
+          ...(o.stateMachine && { sm: o.stateMachine }),
+          ...(o.animation && { an: o.animation }),
+        };
         content = `<canvas ${dataAttr('rive', rive)} role="img" aria-label="${escapeHtml(node.name ?? '')}" style="${fill}"></canvas>`;
       }
     }
@@ -374,16 +424,19 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
     })
     .join('\n');
 
-  const overlayHtml = overlayFrames(all).filter((o) => !o.hidden).map((o) => {
-    const opts: OverlayOptions = typeof o.overlay === 'object' ? o.overlay : {};
-    const place = ['center', 'top', 'bottom', 'left', 'right'].includes(opts.placement ?? '') ? opts.placement : 'center';
-    const backdrop = safeCss(opts.backdrop) ?? 'rgba(0,0,0,.5)';
-    const frame = renderNode(o, undefined, [], [], false, 'overlay');
-    return `<div class="ovl off ovl-${place}" id="${escapeHtml(o.id)}" data-overlay="" role="dialog" aria-modal="true" data-bgclose="${opts.closeOnBackdrop === false ? 0 : 1}" data-esc="${opts.closeOnEsc === false ? 0 : 1}"><div class="ovl-bg" style="background:${escapeHtml(backdrop)}"></div>${frame}</div>`;
-  }).join('\n');
+  const overlayHtml = overlayFrames(all)
+    .filter((o) => !o.hidden)
+    .map((o) => {
+      const opts: OverlayOptions = typeof o.overlay === 'object' ? o.overlay : {};
+      const place = ['center', 'top', 'bottom', 'left', 'right'].includes(opts.placement ?? '') ? opts.placement : 'center';
+      const backdrop = safeCss(opts.backdrop) ?? 'rgba(0,0,0,.5)';
+      const frame = renderNode(o, undefined, [], [], false, 'overlay');
+      return `<div class="ovl off ovl-${place}" id="${escapeHtml(o.id)}" data-overlay="" role="dialog" aria-modal="true" data-bgclose="${opts.closeOnBackdrop === false ? 0 : 1}" data-esc="${opts.closeOnEsc === false ? 0 : 1}"><div class="ovl-bg" style="background:${escapeHtml(backdrop)}"></div>${frame}</div>`;
+    })
+    .join('\n');
 
   const media = [...mediaRules].map(([query, rules]) => `@media ${query}{${rules.join('')}}`).join('');
-  const start = startId && pages.some((p) => p.id === startId) ? startId : pages[0]?.id ?? '';
+  const start = startId && pages.some((p) => p.id === startId) ? startId : (pages[0]?.id ?? '');
   const reduced = ['user', 'ignore', 'always'].includes(doc.reducedMotion ?? '') ? doc.reducedMotion : 'user';
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(pages[0]?.name ?? 'Site')}</title>

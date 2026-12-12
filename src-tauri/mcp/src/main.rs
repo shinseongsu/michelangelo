@@ -8,9 +8,8 @@ use std::path::{Path, PathBuf};
 
 use michelangelo_shared::{atomic_write, design_file, seed_mcp, workspace_dir, GUIDE};
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListResourcesResult, ListToolsResult,
-    PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, Resource, ResourceContents,
-    ServerCapabilities, ServerConfig, Tool,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
+    ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, Resource, ResourceContents, ServerCapabilities, ServerConfig, Tool,
 };
 use rmcp::service::RequestContext;
 use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, ServiceExt};
@@ -26,11 +25,7 @@ pub struct Michelangelo {
 
 impl Michelangelo {
     pub fn new(workspace: PathBuf) -> anyhow::Result<Self> {
-        let tools = core::tools()
-            .map_err(anyhow::Error::msg)?
-            .into_iter()
-            .map(serde_json::from_value)
-            .collect::<Result<Vec<Tool>, _>>()?;
+        let tools = core::tools().map_err(anyhow::Error::msg)?.into_iter().map(serde_json::from_value).collect::<Result<Vec<Tool>, _>>()?;
         Ok(Self { file: design_file(&workspace), workspace, tools })
     }
 
@@ -136,7 +131,8 @@ mod tests {
         assert!(!outline.is_error && outline.text.contains("home"), "{}", outline.text);
         assert!(ws.join(".michelangelo/guide.md").exists());
 
-        let added = server.call("add_layers", &json!({ "parentId": "hero", "layers": [{ "type": "text", "x": 0, "y": 0, "width": 10, "height": 10, "text": "Hi" }] }));
+        let added =
+            server.call("add_layers", &json!({ "parentId": "hero", "layers": [{ "type": "text", "x": 0, "y": 0, "width": 10, "height": 10, "text": "Hi" }] }));
         assert!(!added.is_error, "{}", added.text);
         let id = added.text.trim_start_matches("추가함: ").to_string();
         assert!(fs::read_to_string(design_file(&ws)).unwrap().contains(&id));

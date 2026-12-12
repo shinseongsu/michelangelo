@@ -35,12 +35,26 @@ export function LayoutExtras({ doc, layout, style, patchLayout }: Props) {
       {!grid && (
         <div className="prop-row">
           <span>줄바꿈</span>
-          <button role="switch" aria-checked={layout.wrap === true} aria-label="줄바꿈" className={`toggle ${layout.wrap ? 'on' : ''}`} onClick={() => patchLayout({ wrap: layout.wrap ? undefined : true })} />
+          <button
+            role="switch"
+            aria-checked={layout.wrap === true}
+            aria-label="줄바꿈"
+            className={`toggle ${layout.wrap ? 'on' : ''}`}
+            onClick={() => patchLayout({ wrap: layout.wrap ? undefined : true })}
+          />
         </div>
       )}
       {lines && (
         <div className="row">
-          {grid && <NumberField label="열" aria="열 수" value={columnsOf(layout)} min={1} onChange={(n) => patchLayout({ columns: Math.min(MAX_GRID_COLUMNS, Math.max(1, Math.round(n))) })} />}
+          {grid && (
+            <NumberField
+              label="열"
+              aria="열 수"
+              value={columnsOf(layout)}
+              min={1}
+              onChange={(n) => patchLayout({ columns: Math.min(MAX_GRID_COLUMNS, Math.max(1, Math.round(n))) })}
+            />
+          )}
           <NumberField label="줄 간격" value={rowGap} min={0} onChange={(v) => patchLayout({ rowGap: v })} />
         </div>
       )}
@@ -51,7 +65,14 @@ export function LayoutExtras({ doc, layout, style, patchLayout }: Props) {
       {showSides && (
         <div className="row">
           {SIDES.map((side) => (
-            <NumberField key={side} label={SIDE_LABELS[side]} aria={`${SIDE_LABELS[side]} 여백`} value={styleNumber(doc, style[side] ?? style.padding, paddingOf(layout, side))} min={0} onChange={(v) => patchLayout({ [side]: v })} />
+            <NumberField
+              key={side}
+              label={SIDE_LABELS[side]}
+              aria={`${SIDE_LABELS[side]} 여백`}
+              value={styleNumber(doc, style[side] ?? style.padding, paddingOf(layout, side))}
+              min={0}
+              onChange={(v) => patchLayout({ [side]: v })}
+            />
           ))}
         </div>
       )}

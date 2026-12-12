@@ -13,13 +13,46 @@ import { breakpointView, breakpointX, deleteNodes, editNodes, expand, isComposit
 import type { Store } from './useDesignDoc';
 
 export type Tool = 'move' | 'hand' | Exclude<NodeType, 'instance'>;
-export interface Viewport { x: number; y: number; zoom: number }
-interface Rect { x: number; y: number; width: number; height: number }
-interface Guide { x1: number; y1: number; x2: number; y2: number }
-interface FrameLabel { id: string; bp: string | null; name: string; component: boolean; rect: Rect }
-interface SetBox { id: string; name: string; count: number; rect: Rect }
-interface Overlay { selected: Rect[]; hover: Rect | null; tops: FrameLabel[]; sets: SetBox[] }
-interface Hit { path: string[]; bp: string | null }
+export interface Viewport {
+  x: number;
+  y: number;
+  zoom: number;
+}
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+interface Guide {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+interface FrameLabel {
+  id: string;
+  bp: string | null;
+  name: string;
+  component: boolean;
+  rect: Rect;
+}
+interface SetBox {
+  id: string;
+  name: string;
+  count: number;
+  rect: Rect;
+}
+interface Overlay {
+  selected: Rect[];
+  hover: Rect | null;
+  tops: FrameLabel[];
+  sets: SetBox[];
+}
+interface Hit {
+  path: string[];
+  bp: string | null;
+}
 
 const HANDLES = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const;
 type Handle = (typeof HANDLES)[number];
@@ -28,23 +61,36 @@ const MIN_SIZE = 1;
 const SNAP_PX = 6;
 const SET_LABEL_ROOM = 20;
 
-interface NodeViewProps { node: DesignNode; parent?: DesignNode; editingId: string | null; onEditDone: (id: string, text: string) => void }
+interface NodeViewProps {
+  node: DesignNode;
+  parent?: DesignNode;
+  editingId: string | null;
+  onEditDone: (id: string, text: string) => void;
+}
 
 /**
  * Edits keep unchanged layers as the same objects, so a layer re-renders only when it, its parent (whose
  * layout decides its CSS), or the text being edited changes. This keeps large files responsive.
  */
-const NodeView = memo(function NodeView({ node, parent, editingId, onEditDone }: NodeViewProps) {
-  return (
-    <div data-node-id={node.id} style={nodeCss(node, parent) as CSSProperties}>
-      {node.type === 'text' && (node.id === editingId ? <TextEditor node={node} onDone={onEditDone} /> : node.text)}
-      {node.type === 'image' && <img src={node.src} alt={node.name ?? ''} draggable={false} className="fill" />}
-      {isMedia(node.type) && <MediaPlayer node={node} />}
-      {node.children?.map((child) => <NodeView key={child.id} node={child} parent={node} editingId={editingId} onEditDone={onEditDone} />)}
-    </div>
-  );
-}, (a, b) => a.node === b.node && a.parent === b.parent && a.onEditDone === b.onEditDone
-  && (a.editingId === b.editingId || !containsId(a.node, a.editingId) && !containsId(a.node, b.editingId)));
+const NodeView = memo(
+  function NodeView({ node, parent, editingId, onEditDone }: NodeViewProps) {
+    return (
+      <div data-node-id={node.id} style={nodeCss(node, parent) as CSSProperties}>
+        {node.type === 'text' && (node.id === editingId ? <TextEditor node={node} onDone={onEditDone} /> : node.text)}
+        {node.type === 'image' && <img src={node.src} alt={node.name ?? ''} draggable={false} className="fill" />}
+        {isMedia(node.type) && <MediaPlayer node={node} />}
+        {node.children?.map((child) => (
+          <NodeView key={child.id} node={child} parent={node} editingId={editingId} onEditDone={onEditDone} />
+        ))}
+      </div>
+    );
+  },
+  (a, b) =>
+    a.node === b.node &&
+    a.parent === b.parent &&
+    a.onEditDone === b.onEditDone &&
+    (a.editingId === b.editingId || (!containsId(a.node, a.editingId) && !containsId(a.node, b.editingId))),
+);
 
 /** Whether the text being edited is inside this layer, so only that branch re-renders when editing starts or stops. */
 function containsId(node: DesignNode, id: string | null): boolean {
@@ -63,18 +109,41 @@ function atX(node: DesignNode, x: number): DesignNode {
 const setItems = new WeakMap<DesignNode, DesignNode>();
 
 /** Lays the main and its variants out in a row; a top-level frame cannot fill anything there. */
-const SET_PARENT: DesignNode = { id: '', type: 'frame', x: 0, y: 0, width: 0, height: 0, layout: { direction: 'row', gap: 0, padding: 0, align: 'start', justify: 'start' } };
+const SET_PARENT: DesignNode = {
+  id: '',
+  type: 'frame',
+  x: 0,
+  y: 0,
+  width: 0,
+  height: 0,
+  layout: { direction: 'row', gap: 0, padding: 0, align: 'start', justify: 'start' },
+};
 const asSetItem = (n: DesignNode): DesignNode => {
-  if (!setItems.has(n)) setItems.set(n, { ...n, widthMode: n.widthMode === 'fill' ? 'fixed' : n.widthMode, heightMode: n.heightMode === 'fill' ? 'fixed' : n.heightMode });
+  if (!setItems.has(n))
+    setItems.set(n, { ...n, widthMode: n.widthMode === 'fill' ? 'fixed' : n.widthMode, heightMode: n.heightMode === 'fill' ? 'fixed' : n.heightMode });
   return setItems.get(n)!;
 };
 
 /** A component set, as in Figma: the main and each variant in a grid, columns by the first property's values and rows by the others'. */
-function VariantSet({ main, context, editingId, onEditDone }: { main: DesignNode; context: string | null; editingId: string | null; onEditDone: (id: string, text: string) => void }) {
+function VariantSet({
+  main,
+  context,
+  editingId,
+  onEditDone,
+}: {
+  main: DesignNode;
+  context: string | null;
+  editingId: string | null;
+  onEditDone: (id: string, text: string) => void;
+}) {
   const grid = setGrid(main);
   const cell = (id: string | null) => ({ gridColumn: grid.get(id)!.col + 1, gridRow: grid.get(id)!.row + 1 });
   return (
-    <div data-variant-set={main.id} className="variant-set" style={{ left: main.x - SET_PAD, top: main.y - SET_PAD, padding: SET_PAD, gap: SET_GAP, display: main.hidden ? 'none' : undefined }}>
+    <div
+      data-variant-set={main.id}
+      className="variant-set"
+      style={{ left: main.x - SET_PAD, top: main.y - SET_PAD, padding: SET_PAD, gap: SET_GAP, display: main.hidden ? 'none' : undefined }}
+    >
       <div style={cell(null)}>
         <NodeView node={asSetItem(main)} parent={SET_PARENT} editingId={context === null ? editingId : null} onEditDone={onEditDone} />
       </div>
@@ -188,7 +257,16 @@ const Placeholder = memo(function Placeholder({ node, size }: { node: DesignNode
     <div
       data-node-id={node.id}
       data-culled=""
-      style={{ display: node.hidden ? 'none' : undefined, position: 'absolute', left: node.x, top: node.y, width: size?.width ?? node.width, height: size?.height ?? node.height, background: (node.style?.background as string | undefined) ?? 'transparent', borderRadius: node.style?.borderRadius as number | undefined }}
+      style={{
+        display: node.hidden ? 'none' : undefined,
+        position: 'absolute',
+        left: node.x,
+        top: node.y,
+        width: size?.width ?? node.width,
+        height: size?.height ?? node.height,
+        background: (node.style?.background as string | undefined) ?? 'transparent',
+        borderRadius: node.style?.borderRadius as number | undefined,
+      }}
     />
   );
 });
@@ -196,7 +274,24 @@ const Placeholder = memo(function Placeholder({ node, size }: { node: DesignNode
 /** Top-level layers within this many window sizes of the window are drawn in full. */
 const CULL_MARGIN = 1;
 
-export function Canvas({ doc, store, selection, setSelection, context, setContext, tool, setTool, hoverId, setHoverId, viewport, setViewport, pickedSet, setPickedSet, visible, cull = true }: Props) {
+export function Canvas({
+  doc,
+  store,
+  selection,
+  setSelection,
+  context,
+  setContext,
+  tool,
+  setTool,
+  hoverId,
+  setHoverId,
+  viewport,
+  setViewport,
+  pickedSet,
+  setPickedSet,
+  visible,
+  cull = true,
+}: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
   const vp = useRef(viewport);
@@ -263,7 +358,10 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
     bottom: Math.ceil(((stageSize.height - viewport.y) / zoom + span * CULL_MARGIN) / grid) * grid,
   };
   const winKey = `${win.left},${win.top},${win.right},${win.bottom}`;
-  const keep = useMemo(() => new Set(selection.map((id) => id.split('::')[0]).flatMap((id) => findPath(view, id)?.map((n) => n.id) ?? [id])), [selection, view]);
+  const keep = useMemo(
+    () => new Set(selection.map((id) => id.split('::')[0]).flatMap((id) => findPath(view, id)?.map((n) => n.id) ?? [id])),
+    [selection, view],
+  );
   const culled = useMemo(() => {
     const out = new Set<string>();
     if (!cull) return out;
@@ -310,7 +408,7 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
       const rect = measure(n.id, null);
       if (rect && !culled.has(n.id)) sizes.current.set(n.id, { width: rect.width, height: rect.height });
       const hasVariants = Boolean(n.component && isComponentSet(n));
-      if (rect) tops.push({ id: n.id, bp: null, name: hasVariants ? variantLabel(n, null) : n.name ?? n.id, component: Boolean(n.component), rect });
+      if (rect) tops.push({ id: n.id, bp: null, name: hasVariants ? variantLabel(n, null) : (n.name ?? n.id), component: Boolean(n.component), rect });
       if (hasVariants) {
         const box = measureEl(worldRef.current!.querySelector<HTMLElement>(`[data-variant-set="${CSS.escape(n.id)}"]`));
         if (box) sets.push({ id: n.id, name: n.name ?? n.id, count: (n.variants?.length ?? 0) + 1, rect: box });
@@ -324,14 +422,18 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
         if (r) tops.push({ id: n.id, bp: bp.id, name: `${bp.name} · ${bp.width}`, component: false, rect: r });
       }
     }
-    setOverlay((prev) => (JSON.stringify(prev.tops) === JSON.stringify(tops) && JSON.stringify(prev.sets) === JSON.stringify(sets) ? prev : { ...prev, tops, sets }));
+    setOverlay((prev) =>
+      JSON.stringify(prev.tops) === JSON.stringify(tops) && JSON.stringify(prev.sets) === JSON.stringify(sets) ? prev : { ...prev, tops, sets },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, context, editingId, culled, fontsReady]);
 
   useLayoutEffect(() => {
     const selected = selection.map((id) => measure(id)).filter((r): r is Rect => r !== null);
     const hover = hoverId && !selection.includes(hoverId) ? measure(hoverId) : null;
-    setOverlay((prev) => (JSON.stringify(prev.selected) === JSON.stringify(selected) && JSON.stringify(prev.hover) === JSON.stringify(hover) ? prev : { ...prev, selected, hover }));
+    setOverlay((prev) =>
+      JSON.stringify(prev.selected) === JSON.stringify(selected) && JSON.stringify(prev.hover) === JSON.stringify(hover) ? prev : { ...prev, selected, hover },
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, selection, hoverId, context, editingId, culled, fontsReady]);
 
@@ -423,25 +525,31 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
     // Grids and wrapping stacks fill lines in reading order; a vertical line marks the place inside a line.
     const lines = layout.direction === 'grid' || Boolean(layout.wrap);
     const row = layout.direction === 'row' || lines;
-    const items = (stack.children ?? []).filter((c) => c.id !== draggedId && !c.hidden).map((c) => measure(c.id)).filter((r): r is Rect => r !== null);
+    const items = (stack.children ?? [])
+      .filter((c) => c.id !== draggedId && !c.hidden)
+      .map((c) => measure(c.id))
+      .filter((r): r is Rect => r !== null);
     const before = (r: Rect) =>
-      lines
-        ? p.y < r.y || (p.y <= r.y + r.height && p.x < r.x + r.width / 2)
-        : row ? p.x < r.x + r.width / 2 : p.y < r.y + r.height / 2;
+      lines ? p.y < r.y || (p.y <= r.y + r.height && p.x < r.x + r.width / 2) : row ? p.x < r.x + r.width / 2 : p.y < r.y + r.height / 2;
     let index = items.findIndex(before);
     if (index < 0) index = items.length;
     const frame = measure(stack.id)!;
-    const gap = (row ? layout.gap : layout.rowGap ?? layout.gap) / 2;
+    const gap = (row ? layout.gap : (layout.rowGap ?? layout.gap)) / 2;
     const last = items[items.length - 1];
     const at = items[index] ?? last;
-    const anchor = index < items.length
-      ? (row ? items[index].x : items[index].y) - gap
-      : last
-        ? (row ? last.x + last.width : last.y + last.height) + gap
-        : (row ? frame.x + paddingOf(layout, 'paddingLeft') : frame.y + paddingOf(layout, 'paddingTop'));
+    const anchor =
+      index < items.length
+        ? (row ? items[index].x : items[index].y) - gap
+        : last
+          ? (row ? last.x + last.width : last.y + last.height) + gap
+          : row
+            ? frame.x + paddingOf(layout, 'paddingLeft')
+            : frame.y + paddingOf(layout, 'paddingTop');
     const line: Rect = !row
       ? { x: frame.x, y: anchor, width: frame.width, height: 0 }
-      : lines && at ? { x: anchor, y: at.y, width: 0, height: at.height } : { x: anchor, y: frame.y, width: 0, height: frame.height };
+      : lines && at
+        ? { x: anchor, y: at.y, width: 0, height: at.height }
+        : { x: anchor, y: frame.y, width: 0, height: frame.height };
     return { index, line };
   };
 
@@ -469,7 +577,9 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
         const size = type === 'frame' ? { width: 400, height: 300 } : type === 'text' ? { width: 40, height: 20 } : { width: 100, height: 100 };
         const parent = containerAt(start, new Set());
         const origin = parent ? measure(parent.id)! : { x: 0, y: 0 };
-        const box = clicked ? { x: start.x - origin.x, y: start.y - origin.y, ...size } : { x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height };
+        const box = clicked
+          ? { x: start.x - origin.x, y: start.y - origin.y, ...size }
+          : { x: rect.x - origin.x, y: rect.y - origin.y, width: rect.width, height: rect.height };
         const current = store.get();
         const node = defaultNode(type, box, parent === null, current.nodes.filter((n) => n.type === 'frame').length + 1);
         if (type === 'text' && !clicked) Object.assign(node, { widthMode: 'fixed', heightMode: 'fixed' });
@@ -505,8 +615,17 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
   const startMove = (e: ReactPointerEvent, ids: string[], clickedId: string, wasSelected: boolean) => {
     const bp = ctx.current;
     const v = viewIn(bp);
-    const roots = ids.filter((id) => !findPath(v, id)?.slice(0, -1).some((a) => ids.includes(a.id)));
-    const items = roots.map((id) => ({ node: findNode(v, id)!, parent: parentOf(v, id), rect: measure(id) })).filter((i) => i.node && i.rect) as { node: DesignNode; parent?: DesignNode; rect: Rect }[];
+    const roots = ids.filter(
+      (id) =>
+        !findPath(v, id)
+          ?.slice(0, -1)
+          .some((a) => ids.includes(a.id)),
+    );
+    const items = roots.map((id) => ({ node: findNode(v, id)!, parent: parentOf(v, id), rect: measure(id) })).filter((i) => i.node && i.rect) as {
+      node: DesignNode;
+      parent?: DesignNode;
+      rect: Rect;
+    }[];
     if (!items.length) return;
 
     const startW = toWorld(e.clientX, e.clientY);
@@ -520,7 +639,10 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
     const siblings = items[0].parent?.children ?? v;
     const parentRect = items[0].parent ? measure(items[0].parent.id) : null;
     const snapRects = [
-      ...siblings.filter((s) => !exclude.has(s.id) && !s.hidden).map((s) => measure(s.id)).filter((r): r is Rect => r !== null),
+      ...siblings
+        .filter((s) => !exclude.has(s.id) && !s.hidden)
+        .map((s) => measure(s.id))
+        .filter((r): r is Rect => r !== null),
       ...(parentRect ? [parentRect] : []),
     ];
     let moved = false;
@@ -540,7 +662,7 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
         const nextGuides: Guide[] = [];
 
         const isTopFrame = single && !single.parent && single.node.type === 'frame';
-        target = canRestructure && !isTopFrame ? containerAt(p, exclude) : single?.parent ?? null;
+        target = canRestructure && !isTopFrame ? containerAt(p, exclude) : (single?.parent ?? null);
         const intoStack = canRestructure && target?.layout ? stackDrop(target, p, single!.node.id) : null;
         dropIndex = intoStack?.index ?? null;
         setDropLine(intoStack?.line ?? null);
@@ -550,15 +672,22 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
           const threshold = SNAP_PX / vp.current.zoom;
           const axis = (own: number[], others: number[]) => {
             let best: { delta: number; at: number } | null = null;
-            for (const o of own) for (const t of others) {
-              const delta = t - o;
-              if (Math.abs(delta) <= threshold && (!best || Math.abs(delta) < Math.abs(best.delta))) best = { delta, at: t };
-            }
+            for (const o of own)
+              for (const t of others) {
+                const delta = t - o;
+                if (Math.abs(delta) <= threshold && (!best || Math.abs(delta) < Math.abs(best.delta))) best = { delta, at: t };
+              }
             return best as { delta: number; at: number } | null;
           };
           const b = { x: bounds.x + d.x, y: bounds.y + d.y };
-          const snapX = axis([b.x, b.x + bounds.width / 2, b.x + bounds.width], snapRects.flatMap((r) => [r.x, r.x + r.width / 2, r.x + r.width]));
-          const snapY = axis([b.y, b.y + bounds.height / 2, b.y + bounds.height], snapRects.flatMap((r) => [r.y, r.y + r.height / 2, r.y + r.height]));
+          const snapX = axis(
+            [b.x, b.x + bounds.width / 2, b.x + bounds.width],
+            snapRects.flatMap((r) => [r.x, r.x + r.width / 2, r.x + r.width]),
+          );
+          const snapY = axis(
+            [b.y, b.y + bounds.height / 2, b.y + bounds.height],
+            snapRects.flatMap((r) => [r.y, r.y + r.height / 2, r.y + r.height]),
+          );
           if (snapX) d.x += snapX.delta;
           if (snapY) d.y += snapY.delta;
           const all = union([...snapRects, { ...bounds, x: bounds.x + d.x, y: bounds.y + d.y }]);
@@ -570,11 +699,18 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
         if (!intoStack) {
           const free = items.filter((i) => !i.parent?.layout);
           const start = new Map(free.map((i) => [i.node.id, i.node]));
-          store.preview(editNodes(store.get(), [...start.keys()], (n) => ({
-            ...n,
-            x: Math.round(start.get(n.id)!.x + d.x),
-            y: Math.round(start.get(n.id)!.y + d.y),
-          }), bp));
+          store.preview(
+            editNodes(
+              store.get(),
+              [...start.keys()],
+              (n) => ({
+                ...n,
+                x: Math.round(start.get(n.id)!.x + d.x),
+                y: Math.round(start.get(n.id)!.y + d.y),
+              }),
+              bp,
+            ),
+          );
         }
       },
       () => {
@@ -626,8 +762,14 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
         const dx = Math.round(p.x - start.x);
         const dy = Math.round(p.y - start.y);
         const patch: Partial<DesignNode> = {};
-        const sizeX = (size: number) => { patch.width = Math.max(MIN_SIZE, size); patch.widthMode = 'fixed'; };
-        const sizeY = (size: number) => { patch.height = Math.max(MIN_SIZE, size); patch.heightMode = 'fixed'; };
+        const sizeX = (size: number) => {
+          patch.width = Math.max(MIN_SIZE, size);
+          patch.widthMode = 'fixed';
+        };
+        const sizeY = (size: number) => {
+          patch.height = Math.max(MIN_SIZE, size);
+          patch.heightMode = 'fixed';
+        };
         if (handle.includes('e')) sizeX(rect.width + dx);
         if (handle.includes('s')) sizeY(rect.height + dy);
         if (handle.includes('w')) {
@@ -693,7 +835,7 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
 
   /** The + under a set adds a variant copying the selected one, as Figma does. */
   const addSetVariant = (mainId: string) => {
-    const from = selection.includes(mainId) && pickedSet !== mainId ? context : findNode(doc.nodes, mainId)?.variants?.at(-1)?.id ?? null;
+    const from = selection.includes(mainId) && pickedSet !== mainId ? context : (findNode(doc.nodes, mainId)?.variants?.at(-1)?.id ?? null);
     const result = addVariant(store.get(), mainId, from);
     store.commit(result.doc);
     setPickedSet(null);
@@ -707,7 +849,7 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
     enterContext(hit.bp);
     const current = selection[0];
     const i = current ? hit.path.indexOf(current) : -1;
-    const target = i >= 0 ? hit.path[i + 1] ?? current : hit.path[Math.min(1, hit.path.length - 1)];
+    const target = i >= 0 ? (hit.path[i + 1] ?? current) : hit.path[Math.min(1, hit.path.length - 1)];
     setSelection([target]);
     if (findNode(view, target)?.type === 'text') setEditingId(target);
   };
@@ -734,22 +876,39 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
   finishEditRef.current = finishEdit;
   const onEditDone = useCallback((id: string, text: string) => finishEditRef.current(id, text), []);
 
-  const toScreen = (r: Rect): CSSProperties => ({ left: r.x * viewport.zoom + viewport.x, top: r.y * viewport.zoom + viewport.y, width: r.width * viewport.zoom, height: r.height * viewport.zoom });
+  const toScreen = (r: Rect): CSSProperties => ({
+    left: r.x * viewport.zoom + viewport.x,
+    top: r.y * viewport.zoom + viewport.y,
+    width: r.width * viewport.zoom,
+    height: r.height * viewport.zoom,
+  });
   const bbox = overlay.selected.length ? union(overlay.selected) : null;
   const singleSelected = selection.length === 1 && overlay.selected.length === 1 && !findNode(view, selection[0])?.locked;
   const cursor = panning || tool === 'hand' ? 'grab' : tool === 'move' ? 'default' : 'crosshair';
-  const selectedIsComponent = selection.length === 1 && (findNode(view, selection[0])?.component || findNode(view, selection[0])?.instanceOf !== undefined || isComposite(selection[0]));
+  const selectedIsComponent =
+    selection.length === 1 && (findNode(view, selection[0])?.component || findNode(view, selection[0])?.instanceOf !== undefined || isComposite(selection[0]));
 
   return (
-    <div ref={stageRef} className="stage" style={{ cursor }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onDoubleClick={onDoubleClick} onPointerLeave={() => setHoverId(null)} data-testid="stage">
+    <div
+      ref={stageRef}
+      className="stage"
+      style={{ cursor }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onDoubleClick={onDoubleClick}
+      onPointerLeave={() => setHoverId(null)}
+      data-testid="stage"
+    >
       <div ref={worldRef} className="world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         {shown.map((node) => (
           <Fragment key={node.id}>
-            {node.component && isComponentSet(node)
-              ? <VariantSet main={node} context={context} editingId={editingId} onEditDone={onEditDone} />
-              : culled.has(node.id)
-                ? <Placeholder node={node} size={sizes.current.get(node.id)} />
-                : <NodeView node={node} editingId={context === null ? editingId : null} onEditDone={onEditDone} />}
+            {node.component && isComponentSet(node) ? (
+              <VariantSet main={node} context={context} editingId={editingId} onEditDone={onEditDone} />
+            ) : culled.has(node.id) ? (
+              <Placeholder node={node} size={sizes.current.get(node.id)} />
+            ) : (
+              <NodeView node={node} editingId={context === null ? editingId : null} onEditDone={onEditDone} />
+            )}
             {node.breakpoints?.map((bp, i) => (
               <div key={bp.id} data-bp-root={bp.id}>
                 <NodeView node={atX(breakpointView(node, bp), breakpointX(node, i))} editingId={context === bp.id ? editingId : null} onEditDone={onEditDone} />
@@ -762,18 +921,31 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
         {overlay.sets.map(({ id, name, count, rect }) => (
           <Fragment key={`set/${id}`}>
             {/* Grown upward in screen pixels so the variant labels always fit inside the box. */}
-            <div className="variant-set-box" style={{ ...toScreen(rect), top: rect.y * viewport.zoom + viewport.y - SET_LABEL_ROOM, height: rect.height * viewport.zoom + SET_LABEL_ROOM }} />
+            <div
+              className="variant-set-box"
+              style={{ ...toScreen(rect), top: rect.y * viewport.zoom + viewport.y - SET_LABEL_ROOM, height: rect.height * viewport.zoom + SET_LABEL_ROOM }}
+            />
             <div
               className={`frame-label component ${pickedSet === id ? 'active' : ''}`}
-              style={{ left: rect.x * viewport.zoom + viewport.x, top: rect.y * viewport.zoom + viewport.y - SET_LABEL_ROOM - 18, maxWidth: Math.max(40, rect.width * viewport.zoom) }}
+              style={{
+                left: rect.x * viewport.zoom + viewport.x,
+                top: rect.y * viewport.zoom + viewport.y - SET_LABEL_ROOM - 18,
+                maxWidth: Math.max(40, rect.width * viewport.zoom),
+              }}
               onPointerDown={(e) => startFrameLabel(e, id, null, true)}
               onPointerEnter={() => setHoverId(id)}
             >
               ❖ {name}
             </div>
-            <div className="set-footer" style={{ left: rect.x * viewport.zoom + viewport.x, top: (rect.y + rect.height) * viewport.zoom + viewport.y + 6 }} data-set-footer={id}>
+            <div
+              className="set-footer"
+              style={{ left: rect.x * viewport.zoom + viewport.x, top: (rect.y + rect.height) * viewport.zoom + viewport.y + 6 }}
+              data-set-footer={id}
+            >
               <span>{count} 베리언트</span>
-              <button aria-label="베리언트 추가" title="베리언트 추가" onPointerDown={(e) => e.stopPropagation()} onClick={() => addSetVariant(id)}>+</button>
+              <button aria-label="베리언트 추가" title="베리언트 추가" onPointerDown={(e) => e.stopPropagation()} onClick={() => addSetVariant(id)}>
+                +
+              </button>
             </div>
           </Fragment>
         ))}
@@ -781,7 +953,11 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
           <div
             key={`${id}/${bp}`}
             className={`frame-label ${component ? 'component' : ''} ${selection.includes(id) && context === bp ? 'active' : ''}`}
-            style={{ left: rect.x * viewport.zoom + viewport.x, top: rect.y * viewport.zoom + viewport.y - 18, maxWidth: Math.max(40, rect.width * viewport.zoom) }}
+            style={{
+              left: rect.x * viewport.zoom + viewport.x,
+              top: rect.y * viewport.zoom + viewport.y - 18,
+              maxWidth: Math.max(40, rect.width * viewport.zoom),
+            }}
             onPointerDown={(e) => startFrameLabel(e, id, bp)}
             onPointerEnter={() => setHoverId(id)}
           >
@@ -793,7 +969,9 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
         {bbox && !editingId && (
           <div className={`select-bounds ${selectedIsComponent ? 'component' : ''}`} style={toScreen(bbox)}>
             {singleSelected && HANDLES.map((h) => <i key={h} className={`handle ${h}`} data-handle={h} onPointerDown={(e) => startResize(e, h)} />)}
-            <span className="size-badge">{Math.round(bbox.width)} × {Math.round(bbox.height)}</span>
+            <span className="size-badge">
+              {Math.round(bbox.width)} × {Math.round(bbox.height)}
+            </span>
           </div>
         )}
         {guides.map((g, i) => (

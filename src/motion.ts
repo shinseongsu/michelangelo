@@ -121,7 +121,12 @@ export function transitionDecl(items: [string, Timing][]): string {
 /** Points of the curve for a small preview, x and y from 0 to 1 (y may overshoot). */
 export function curvePreview(t: Transition | undefined): [number, number][] {
   const tr = t ?? DEFAULT_TRANSITION;
-  if (tr.type === 'instant') return [[0, 0], [0, 1], [1, 1]];
+  if (tr.type === 'instant')
+    return [
+      [0, 0],
+      [0, 1],
+      [1, 1],
+    ];
   if (tr.type === 'ease') {
     const [x1, y1, x2, y2] = easePoints(tr.ease);
     const out: [number, number][] = [];
@@ -195,17 +200,30 @@ export function transitionErrors(t: unknown, where: string): string[] {
 function valuesErrors(v: unknown, where: string, required = false): string[] {
   if (v === undefined) return required ? [`${where}: 값 객체가 필요합니다`] : [];
   if (!isObject(v)) return [`${where}: 객체여야 합니다`];
-  return Object.entries(v).flatMap(([k, x]) => (!(MOTION_KEYS as readonly string[]).includes(k) ? [`${where}.${k}: ${MOTION_KEYS.join(', ')}만 쓸 수 있습니다`] : !finite(x) ? [`${where}.${k}: 숫자여야 합니다`] : []));
+  return Object.entries(v).flatMap(([k, x]) =>
+    !(MOTION_KEYS as readonly string[]).includes(k)
+      ? [`${where}.${k}: ${MOTION_KEYS.join(', ')}만 쓸 수 있습니다`]
+      : !finite(x)
+        ? [`${where}.${k}: 숫자여야 합니다`]
+        : [],
+  );
 }
 
-const numbers = (o: Record<string, unknown>, keys: string[], where: string) => keys.filter((k) => o[k] !== undefined && !finite(o[k])).map((k) => `${where}.${k}: 숫자여야 합니다`);
-const booleans = (o: Record<string, unknown>, keys: string[], where: string) => keys.filter((k) => o[k] !== undefined && typeof o[k] !== 'boolean').map((k) => `${where}.${k}: true 또는 false여야 합니다`);
-const strings = (o: Record<string, unknown>, keys: string[], where: string) => keys.filter((k) => o[k] !== undefined && typeof o[k] !== 'string').map((k) => `${where}.${k}: 문자열이어야 합니다`);
+const numbers = (o: Record<string, unknown>, keys: string[], where: string) =>
+  keys.filter((k) => o[k] !== undefined && !finite(o[k])).map((k) => `${where}.${k}: 숫자여야 합니다`);
+const booleans = (o: Record<string, unknown>, keys: string[], where: string) =>
+  keys.filter((k) => o[k] !== undefined && typeof o[k] !== 'boolean').map((k) => `${where}.${k}: true 또는 false여야 합니다`);
+const strings = (o: Record<string, unknown>, keys: string[], where: string) =>
+  keys.filter((k) => o[k] !== undefined && typeof o[k] !== 'string').map((k) => `${where}.${k}: 문자열이어야 합니다`);
 
 function effectErrors(h: unknown, where: string): string[] {
   if (h === undefined) return [];
   if (!isObject(h)) return [`${where}: 객체여야 합니다`];
-  return [...numbers(h, ['scale', 'opacity', 'x', 'y', 'rotate'], where), ...strings(h, ['background', 'boxShadow'], where), ...transitionErrors(h.transition, where)];
+  return [
+    ...numbers(h, ['scale', 'opacity', 'x', 'y', 'rotate'], where),
+    ...strings(h, ['background', 'boxShadow'], where),
+    ...transitionErrors(h.transition, where),
+  ];
 }
 
 /** Checks a node's motion and navigation fields; component references are checked in validateDoc. */
@@ -221,7 +239,13 @@ export function motionErrors(node: DesignNode, where: string, topLevel: boolean)
       if (!oneOf(APPEAR_TRIGGERS, a.trigger)) errors.push(`${w}.trigger: ${APPEAR_TRIGGERS.join(', ')} 중 하나여야 합니다`);
       if (a.preset !== undefined && !oneOf(APPEAR_PRESETS, a.preset)) errors.push(`${w}.preset: ${APPEAR_PRESETS.join(', ')} 중 하나여야 합니다`);
       const { trigger: _t, preset: _p, duration: _d, delay: _l, threshold: _h, offset: _o, replay: _r, exit, transition, ...values } = a;
-      errors.push(...valuesErrors(values, w), ...numbers(a, ['duration', 'delay', 'threshold', 'offset'], w), ...booleans(a, ['replay'], w), ...valuesErrors(exit, `${w}.exit`), ...transitionErrors(transition, w));
+      errors.push(
+        ...valuesErrors(values, w),
+        ...numbers(a, ['duration', 'delay', 'threshold', 'offset'], w),
+        ...booleans(a, ['replay'], w),
+        ...valuesErrors(exit, `${w}.exit`),
+        ...transitionErrors(transition, w),
+      );
       if (finite(a.threshold) && (a.threshold < 0 || a.threshold > 1)) errors.push(`${w}.threshold: 0에서 1 사이여야 합니다`);
     }
   }
@@ -249,7 +273,8 @@ export function motionErrors(node: DesignNode, where: string, topLevel: boolean)
     if (!isObject(t)) errors.push(`${w}: 객체여야 합니다`);
     else {
       if (node.type !== 'frame' || !node.layout) errors.push(`${w}: ticker는 스택(layout이 있는 frame)에만 쓸 수 있습니다`);
-      if (t.direction !== undefined && !oneOf(['left', 'right', 'up', 'down'], t.direction)) errors.push(`${w}.direction: left, right, up, down 중 하나여야 합니다`);
+      if (t.direction !== undefined && !oneOf(['left', 'right', 'up', 'down'], t.direction))
+        errors.push(`${w}.direction: left, right, up, down 중 하나여야 합니다`);
       errors.push(...numbers(t, ['speed', 'gap', 'hoverSpeed'], w));
     }
   }
@@ -261,25 +286,40 @@ export function motionErrors(node: DesignNode, where: string, topLevel: boolean)
       if (node.type !== 'text') errors.push(`${w}: textEffect는 text 레이어에만 쓸 수 있습니다`);
       if (t.split !== undefined && !oneOf(['char', 'word', 'line'], t.split)) errors.push(`${w}.split: char, word, line 중 하나여야 합니다`);
       if (t.trigger !== undefined && !oneOf(['load', 'inView'], t.trigger)) errors.push(`${w}.trigger: load 또는 inView여야 합니다`);
-      errors.push(...numbers(t, ['stagger'], w), ...booleans(t, ['replay'], w), ...valuesErrors(t.initial, `${w}.initial`), ...transitionErrors(t.transition, w));
+      errors.push(
+        ...numbers(t, ['stagger'], w),
+        ...booleans(t, ['replay'], w),
+        ...valuesErrors(t.initial, `${w}.initial`),
+        ...transitionErrors(t.transition, w),
+      );
     }
   }
-  if (n.position !== undefined && !oneOf(['relative', 'absolute', 'fixed', 'sticky'], n.position)) errors.push(`${where}.position: relative, absolute, fixed, sticky 중 하나여야 합니다`);
+  if (n.position !== undefined && !oneOf(['relative', 'absolute', 'fixed', 'sticky'], n.position))
+    errors.push(`${where}.position: relative, absolute, fixed, sticky 중 하나여야 합니다`);
   if (n.pin !== undefined) {
     if (!isObject(n.pin)) errors.push(`${where}.pin: 객체여야 합니다`);
-    else for (const [k, v] of Object.entries(n.pin)) if (!['top', 'right', 'bottom', 'left'].includes(k) || !finite(v)) errors.push(`${where}.pin.${k}: top, right, bottom, left 숫자만 쓸 수 있습니다`);
+    else
+      for (const [k, v] of Object.entries(n.pin))
+        if (!['top', 'right', 'bottom', 'left'].includes(k) || !finite(v)) errors.push(`${where}.pin.${k}: top, right, bottom, left 숫자만 쓸 수 있습니다`);
   }
-  if (n.scrollSection !== undefined && (typeof n.scrollSection !== 'string' || !/^[^\s"'<>#]+$/.test(n.scrollSection))) errors.push(`${where}.scrollSection: 공백과 # 없는 이름이어야 합니다`);
+  if (n.scrollSection !== undefined && (typeof n.scrollSection !== 'string' || !/^[^\s"'<>#]+$/.test(n.scrollSection)))
+    errors.push(`${where}.scrollSection: 공백과 # 없는 이름이어야 합니다`);
   if (n.link !== undefined) {
     const w = `${where}.link`;
     if (!isObject(n.link)) errors.push(`${w}: 객체여야 합니다`);
-    else errors.push(...strings(n.link, ['frame', 'section', 'url', 'overlay'], w), ...booleans(n.link, ['smooth', 'newTab', 'close'], w), ...numbers(n.link, ['offset'], w));
+    else
+      errors.push(
+        ...strings(n.link, ['frame', 'section', 'url', 'overlay'], w),
+        ...booleans(n.link, ['smooth', 'newTab', 'close'], w),
+        ...numbers(n.link, ['offset'], w),
+      );
   }
   if (n.overlay !== undefined) {
     const w = `${where}.overlay`;
     if (!topLevel || node.type !== 'frame' || node.component) errors.push(`${w}: overlay는 최상위 frame에만 쓸 수 있습니다`);
     if (isObject(n.overlay)) {
-      if (n.overlay.placement !== undefined && !oneOf(['center', 'top', 'bottom', 'left', 'right'], n.overlay.placement)) errors.push(`${w}.placement: center, top, bottom, left, right 중 하나여야 합니다`);
+      if (n.overlay.placement !== undefined && !oneOf(['center', 'top', 'bottom', 'left', 'right'], n.overlay.placement))
+        errors.push(`${w}.placement: center, top, bottom, left, right 중 하나여야 합니다`);
       errors.push(...strings(n.overlay, ['backdrop'], w), ...booleans(n.overlay, ['closeOnBackdrop', 'closeOnEsc'], w));
     } else if (typeof n.overlay !== 'boolean') errors.push(`${w}: true 또는 객체여야 합니다`);
   }
@@ -293,16 +333,22 @@ export function motionErrors(node: DesignNode, where: string, topLevel: boolean)
   }
   if (n.interactions !== undefined) {
     if (!Array.isArray(n.interactions)) errors.push(`${where}.interactions: 배열이어야 합니다`);
-    else n.interactions.forEach((ix: unknown, i: number) => {
-      const w = `${where}.interactions[${i}]`;
-      if (!isObject(ix)) return errors.push(`${w}: 객체여야 합니다`);
-      if (!oneOf(INTERACTION_TRIGGERS, ix.on)) errors.push(`${w}.on: ${INTERACTION_TRIGGERS.join(', ')} 중 하나여야 합니다`);
-      if (ix.to === undefined && ix.overlay === undefined) errors.push(`${w}: to(베리언트) 또는 overlay가 필요합니다`);
-      if (ix.overlay !== undefined && ix.on !== 'tap') errors.push(`${w}: overlay는 on이 tap일 때만 쓸 수 있습니다`);
-      if (ix.on === 'delay' && !finite(ix.delay)) errors.push(`${w}: delay 인터랙션에는 delay(ms)가 필요합니다`);
-      if (ix.on === 'scroll' && !finite(ix.offset)) errors.push(`${w}: scroll 인터랙션에는 offset(px)이 필요합니다`);
-      errors.push(...numbers(ix, ['delay', 'offset'], w), ...booleans(ix, ['toggle', 'replay'], w), ...strings(ix, ['overlay'], w), ...transitionErrors(ix.transition, w));
-    });
+    else
+      n.interactions.forEach((ix: unknown, i: number) => {
+        const w = `${where}.interactions[${i}]`;
+        if (!isObject(ix)) return errors.push(`${w}: 객체여야 합니다`);
+        if (!oneOf(INTERACTION_TRIGGERS, ix.on)) errors.push(`${w}.on: ${INTERACTION_TRIGGERS.join(', ')} 중 하나여야 합니다`);
+        if (ix.to === undefined && ix.overlay === undefined) errors.push(`${w}: to(베리언트) 또는 overlay가 필요합니다`);
+        if (ix.overlay !== undefined && ix.on !== 'tap') errors.push(`${w}: overlay는 on이 tap일 때만 쓸 수 있습니다`);
+        if (ix.on === 'delay' && !finite(ix.delay)) errors.push(`${w}: delay 인터랙션에는 delay(ms)가 필요합니다`);
+        if (ix.on === 'scroll' && !finite(ix.offset)) errors.push(`${w}: scroll 인터랙션에는 offset(px)이 필요합니다`);
+        errors.push(
+          ...numbers(ix, ['delay', 'offset'], w),
+          ...booleans(ix, ['toggle', 'replay'], w),
+          ...strings(ix, ['overlay'], w),
+          ...transitionErrors(ix.transition, w),
+        );
+      });
   }
   return errors;
 }
@@ -310,5 +356,8 @@ export function motionErrors(node: DesignNode, where: string, topLevel: boolean)
 export function pageTransitionErrors(p: unknown, where: string): string[] {
   if (p === undefined) return [];
   if (!isObject(p)) return [`${where}: 객체여야 합니다`];
-  return [...(oneOf(PAGE_TRANSITIONS, p.type) ? [] : [`${where}.type: ${PAGE_TRANSITIONS.join(', ')} 중 하나여야 합니다`]), ...transitionErrors(p.transition, where)];
+  return [
+    ...(oneOf(PAGE_TRANSITIONS, p.type) ? [] : [`${where}.type: ${PAGE_TRANSITIONS.join(', ')} 중 하나여야 합니다`]),
+    ...transitionErrors(p.transition, where),
+  ];
 }

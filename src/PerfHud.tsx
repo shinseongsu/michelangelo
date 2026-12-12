@@ -31,7 +31,8 @@ export function PerfHud({ onClose }: { onClose: () => void }) {
     const c = graph.current;
     if (!c || !snap) return;
     const ctx = c.getContext('2d')!;
-    const w = c.width, h = c.height;
+    const w = c.width,
+      h = c.height;
     ctx.clearRect(0, 0, w, h);
     const bar = w / 120;
     snap.recent.forEach((ms, i) => {

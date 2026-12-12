@@ -47,13 +47,19 @@ export function SourceField({ node, onChange }: { node: DesignNode; onChange: (s
           className="text-input"
           aria-label={`${kind === 'image' ? '이미지' : MEDIA_LABEL[kind]} URL`}
           placeholder={kind === 'lottie' ? 'https://…/animation.json' : kind === 'rive' ? 'https://…/file.riv' : 'https://…'}
-          value={embedded ? `내장 파일 (${size >= 1024 ? `${(size / 1024).toFixed(1)}MB` : `${size}KB`})` : node.src ?? ''}
+          value={embedded ? `내장 파일 (${size >= 1024 ? `${(size / 1024).toFixed(1)}MB` : `${size}KB`})` : (node.src ?? '')}
           readOnly={embedded}
           onFocus={(e) => embedded && e.currentTarget.select()}
           onChange={(e) => onChange(e.target.value)}
         />
-        <button className="wide-btn" onClick={() => input.current?.click()}>파일…</button>
-        {embedded && <button className="wide-btn" aria-label="내장 파일 제거" onClick={() => onChange('')}>지우기</button>}
+        <button className="wide-btn" onClick={() => input.current?.click()}>
+          파일…
+        </button>
+        {embedded && (
+          <button className="wide-btn" aria-label="내장 파일 제거" onClick={() => onChange('')}>
+            지우기
+          </button>
+        )}
       </div>
       <input
         ref={input}
@@ -101,12 +107,20 @@ export function MediaSection({ node, patch }: { node: DesignNode; patch: (change
       <div className="prop-row">
         <span>맞춤</span>
         <select aria-label="맞춤" value={o.fit} onChange={(e) => set({ fit: e.target.value as Media['fit'] })}>
-          {MEDIA_FITS.map((f) => <option key={f} value={f}>{FIT_LABEL[f]}</option>)}
+          {MEDIA_FITS.map((f) => (
+            <option key={f} value={f}>
+              {FIT_LABEL[f]}
+            </option>
+          ))}
         </select>
         <i />
       </div>
-      {node.type !== 'rive' && <NumberField label="속도" value={o.speed} min={0.1} step={0.1} onChange={(v) => set({ speed: v === 1 ? undefined : Math.max(0.1, v) })} />}
-      {node.type === 'video' && <TextRow label="포스터" value={node.media?.poster ?? ''} placeholder="https://…/poster.jpg" onChange={(v) => set({ poster: v })} />}
+      {node.type !== 'rive' && (
+        <NumberField label="속도" value={o.speed} min={0.1} step={0.1} onChange={(v) => set({ speed: v === 1 ? undefined : Math.max(0.1, v) })} />
+      )}
+      {node.type === 'video' && (
+        <TextRow label="포스터" value={node.media?.poster ?? ''} placeholder="https://…/poster.jpg" onChange={(v) => set({ poster: v })} />
+      )}
       {node.type === 'rive' && (
         <>
           <TextRow label="아트보드" value={node.media?.artboard ?? ''} placeholder="기본" onChange={(v) => set({ artboard: v })} />

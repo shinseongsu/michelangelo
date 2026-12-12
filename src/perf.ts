@@ -14,13 +14,25 @@ let last = 0;
 let loop = 0;
 let listeners = 0;
 
-interface RenderStat { count: number; total: number; max: number }
+interface RenderStat {
+  count: number;
+  total: number;
+  max: number;
+}
 let renders = new Map<string, RenderStat>();
 
 /** What happened during each frame, for explaining slow ones: DOM nodes added and React render time. */
-interface FrameNote { dt: number; added: number; removed: number; reactMs: number; at: number }
+interface FrameNote {
+  dt: number;
+  added: number;
+  removed: number;
+  reactMs: number;
+  at: number;
+}
 const notes: FrameNote[] = [];
-let addedNow = 0, removedNow = 0, reactNow = 0;
+let addedNow = 0,
+  removedNow = 0,
+  reactNow = 0;
 let mutations: MutationObserver | undefined;
 
 export const onRender: ProfilerOnRenderCallback = (id, _phase, actualDuration) => {
@@ -86,7 +98,11 @@ export interface Snapshot {
 /** What happened since the last call (frame times and renders), and the DOM size now. */
 export function takeSnapshot(): Snapshot {
   const list = frames.splice(0);
-  const slowest = notes.splice(0).filter((n) => n.dt > 50).sort((a, b) => b.dt - a.dt).slice(0, 8);
+  const slowest = notes
+    .splice(0)
+    .filter((n) => n.dt > 50)
+    .sort((a, b) => b.dt - a.dt)
+    .slice(0, 8);
   const sorted = [...list].sort((a, b) => a - b);
   const at = (q: number) => (sorted.length ? Math.round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] * 10) / 10 : 0);
   const total = list.reduce((a, b) => a + b, 0);
@@ -120,7 +136,13 @@ export async function benchRequested(): Promise<boolean> {
 
 let lastInputAt = 0;
 for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown'] as const) {
-  window.addEventListener(type, () => { lastInputAt = Date.now(); }, { capture: true, passive: true });
+  window.addEventListener(
+    type,
+    () => {
+      lastInputAt = Date.now();
+    },
+    { capture: true, passive: true },
+  );
 }
 /** When the person last touched the mouse, trackpad, or keyboard (ms since the epoch). */
 export const lastInput = () => lastInputAt;
@@ -149,7 +171,9 @@ export async function runBench(pageNames = ['플레이', '시나리오 · 대사
     const stage = document.querySelector<HTMLElement>('.stage')!;
     const box = stage.getBoundingClientRect();
     const wheel = (init: WheelEventInit) =>
-      stage.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, ...init }));
+      stage.dispatchEvent(
+        new WheelEvent('wheel', { bubbles: true, cancelable: true, clientX: box.left + box.width / 2, clientY: box.top + box.height / 2, ...init }),
+      );
     for (const name of pageNames) {
       const row = [...document.querySelectorAll<HTMLElement>('.page-row')].find((r) => r.textContent?.includes(name));
       if (!row) continue;

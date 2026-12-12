@@ -35,7 +35,12 @@ export interface ToolDef {
   annotations?: Record<string, boolean>;
 }
 
-const obj = (properties: Record<string, Schema> = {}, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false });
+const obj = (properties: Record<string, Schema> = {}, required: string[] = []): Schema => ({
+  type: 'object',
+  properties,
+  required,
+  additionalProperties: false,
+});
 const json: Schema = { type: 'object', additionalProperties: {} };
 const str: Schema = { type: 'string' };
 const index: Schema = { type: 'integer', minimum: 0 };
@@ -51,21 +56,24 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'get_outline',
     title: '레이어 구조 보기',
-    description: 'Lists layers as an indented tree, grouped by canvas page when the document has pages: id, type, name, text, position and size, and tags for components, instances, stacks, and breakpoints. Use it to find ids.',
+    description:
+      'Lists layers as an indented tree, grouped by canvas page when the document has pages: id, type, name, text, position and size, and tags for components, instances, stacks, and breakpoints. Use it to find ids.',
     inputSchema: obj({ maxDepth: { type: 'integer', minimum: 1, description: 'How many levels to show; default all' } }),
     annotations: { readOnlyHint: true },
   },
   {
     name: 'get_layers',
     title: '레이어 JSON 보기',
-    description: 'Returns the full JSON of the given layers (including children) or of any object with that id, such as a breakpoint or variant. Omit ids for the whole document.',
+    description:
+      'Returns the full JSON of the given layers (including children) or of any object with that id, such as a breakpoint or variant. Omit ids for the whole document.',
     inputSchema: obj({ ids: { type: 'array', items: str } }),
     annotations: { readOnlyHint: true },
   },
   {
     name: 'add_layers',
     title: '레이어 추가',
-    description: 'Adds layers (with any children) to a frame, or to the canvas when parentId is null. Layers follow the guide format; missing ids are generated. Returns the new ids.',
+    description:
+      'Adds layers (with any children) to a frame, or to the canvas when parentId is null. Layers follow the guide format; missing ids are generated. Returns the new ids.',
     inputSchema: obj(
       {
         parentId: { type: ['string', 'null'], description: 'Frame to add into, or null for a new top-level frame/page' },
@@ -78,7 +86,8 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'update_layer',
     title: '레이어 수정',
-    description: 'Changes fields of a layer, or of any object with that id such as a breakpoint or variant. `style` is merged key by key; a null value removes a field or style key.',
+    description:
+      'Changes fields of a layer, or of any object with that id such as a breakpoint or variant. `style` is merged key by key; a null value removes a field or style key.',
     inputSchema: obj({ id: str, changes: json }, ['id', 'changes']),
   },
   {
@@ -244,12 +253,23 @@ export function runTool(name: string, args: Args | undefined, fileText: string, 
     case 'get_outline':
       if (!doc) return fail(errors.join('\n'));
       if (!doc.pages?.length) return ok(`file: ${ctx.designFile}\n${outline(doc.nodes, 0, a.maxDepth ?? Infinity).join('\n')}`);
-      return ok([`file: ${ctx.designFile}`, ...canvasPages(doc).flatMap((p) => [`# page ${p.id} "${p.name}"`, ...outline(nodesOnPage(doc, p.id), 0, a.maxDepth ?? Infinity)])].join('\n'));
+      return ok(
+        [
+          `file: ${ctx.designFile}`,
+          ...canvasPages(doc).flatMap((p) => [`# page ${p.id} "${p.name}"`, ...outline(nodesOnPage(doc, p.id), 0, a.maxDepth ?? Infinity)]),
+        ].join('\n'),
+      );
     case 'get_layers': {
       if (!doc) return fail(errors.join('\n'));
       const ids: string[] | undefined = a.ids;
       if (!ids?.length) return ok(JSON.stringify(doc, null, 2));
-      return ok(JSON.stringify(ids.map((id) => findById(doc, id) ?? { id, error: 'not found' }), null, 2));
+      return ok(
+        JSON.stringify(
+          ids.map((id) => findById(doc, id) ?? { id, error: 'not found' }),
+          null,
+          2,
+        ),
+      );
     }
     case 'add_layers': {
       const added = (a.layers as DesignNode[]).map(withIds);

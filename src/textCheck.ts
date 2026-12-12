@@ -31,12 +31,40 @@ export interface RuleInfo {
 }
 
 export const RULES: Record<RuleId, RuleInfo> = {
-  'max-lines': { label: '최대 줄 수', description: '문구가 정한 줄 수를 넘지 않아야 합니다', unit: '줄', defaultValue: 2, hint: '너비를 Fill로 넓히거나, 문구를 줄이거나, 글씨가 커질 때 배치를 위아래로 바꿔 보세요.' },
-  'no-clip': { label: '잘림 금지', description: '부모 프레임이 글자를 잘라 숨기면 안 됩니다', hint: '부모 프레임 높이를 Hug로 바꾸거나 텍스트 높이를 Hug로 바꿔 보세요.' },
+  'max-lines': {
+    label: '최대 줄 수',
+    description: '문구가 정한 줄 수를 넘지 않아야 합니다',
+    unit: '줄',
+    defaultValue: 2,
+    hint: '너비를 Fill로 넓히거나, 문구를 줄이거나, 글씨가 커질 때 배치를 위아래로 바꿔 보세요.',
+  },
+  'no-clip': {
+    label: '잘림 금지',
+    description: '부모 프레임이 글자를 잘라 숨기면 안 됩니다',
+    hint: '부모 프레임 높이를 Hug로 바꾸거나 텍스트 높이를 Hug로 바꿔 보세요.',
+  },
   'no-overflow': { label: '상자 넘침 금지', description: '문구가 텍스트 상자보다 크면 안 됩니다', hint: '텍스트의 너비나 높이를 Hug 또는 Fill로 바꿔 보세요.' },
-  'no-escape': { label: '프레임 이탈 금지', description: '문구가 부모 프레임 밖으로 나가면 안 됩니다', hint: '부모 프레임을 Hug로 바꾸거나 오토 레이아웃으로 감싸 보세요.' },
-  'min-font-size': { label: '최소 글씨 크기', description: '글씨가 정한 크기보다 작으면 안 됩니다', unit: 'px', defaultValue: 12, hint: '읽기 어려운 크기입니다. 글씨를 키워 보세요.', baseOnly: true },
-  'max-length': { label: '최대 글자 수', description: '문구가 정한 글자 수를 넘지 않아야 합니다', unit: '자', defaultValue: 40, hint: '문구를 더 짧게 다듬어 보세요.', baseOnly: true },
+  'no-escape': {
+    label: '프레임 이탈 금지',
+    description: '문구가 부모 프레임 밖으로 나가면 안 됩니다',
+    hint: '부모 프레임을 Hug로 바꾸거나 오토 레이아웃으로 감싸 보세요.',
+  },
+  'min-font-size': {
+    label: '최소 글씨 크기',
+    description: '글씨가 정한 크기보다 작으면 안 됩니다',
+    unit: 'px',
+    defaultValue: 12,
+    hint: '읽기 어려운 크기입니다. 글씨를 키워 보세요.',
+    baseOnly: true,
+  },
+  'max-length': {
+    label: '최대 글자 수',
+    description: '문구가 정한 글자 수를 넘지 않아야 합니다',
+    unit: '자',
+    defaultValue: 40,
+    hint: '문구를 더 짧게 다듬어 보세요.',
+    baseOnly: true,
+  },
 };
 
 export const RULE_IDS = Object.keys(RULES) as RuleId[];
@@ -68,14 +96,18 @@ export function readLintConfig(doc: DesignDoc): { config: TextLintConfig; errors
     return fallback;
   };
   return {
-    config: { rules, fontScales: scales(raw?.fontScales, DEFAULT_LINT.fontScales, 'fontScales'), lengthScales: scales(raw?.lengthScales, DEFAULT_LINT.lengthScales, 'lengthScales') },
+    config: {
+      rules,
+      fontScales: scales(raw?.fontScales, DEFAULT_LINT.fontScales, 'fontScales'),
+      lengthScales: scales(raw?.lengthScales, DEFAULT_LINT.lengthScales, 'lengthScales'),
+    },
     errors,
   };
 }
 
 /** Layer-level settings (`"lint": { "max-lines": 1 }`) override the document's, like an inline ESLint comment. */
 export function rulesFor(node: DesignNode | undefined, config: TextLintConfig): Record<RuleId, { severity: Severity; value?: number }> {
-  const own = ((node as DesignNode & { lint?: Record<string, unknown> } | undefined)?.lint ?? {}) as Record<string, unknown>;
+  const own = ((node as (DesignNode & { lint?: Record<string, unknown> }) | undefined)?.lint ?? {}) as Record<string, unknown>;
   const out = {} as Record<RuleId, { severity: Severity; value?: number }>;
   for (const id of RULE_IDS) {
     const base = config.rules[id] ?? 'off';
@@ -174,7 +206,11 @@ export function measureTexts(world: HTMLElement, isText: (id: string) => boolean
     const overflow = Math.max(el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight, 0);
 
     let escape: TextMeasurement['escape'] = null;
-    for (let parent = el.parentElement?.closest<HTMLElement>('[data-node-id]'); parent; parent = parent.parentElement?.closest<HTMLElement>('[data-node-id]') ?? null) {
+    for (
+      let parent = el.parentElement?.closest<HTMLElement>('[data-node-id]');
+      parent;
+      parent = parent.parentElement?.closest<HTMLElement>('[data-node-id]') ?? null
+    ) {
       const p = parent.getBoundingClientRect();
       const amount = Math.max(p.left - rect.left, p.top - rect.top, rect.right - p.right, rect.bottom - p.bottom) / scale;
       if (amount <= TOLERANCE) continue;
@@ -243,7 +279,17 @@ export function lintTexts(measurements: TextMeasurement[], stress: StressOptions
     const add = (rule: RuleId, message: string) => {
       const { severity } = rules[rule];
       if (severity === 'off' || (RULES[rule].baseOnly && !base)) return;
-      problems.push({ key: `${m.context ?? ''}/${m.id}/${rule}/${stress.fontScale}/${stress.lengthScale}`, id: m.id, context: m.context, rule, severity, message, hint: RULES[rule].hint, stress, rect: m.rect });
+      problems.push({
+        key: `${m.context ?? ''}/${m.id}/${rule}/${stress.fontScale}/${stress.lengthScale}`,
+        id: m.id,
+        context: m.context,
+        rule,
+        severity,
+        message,
+        hint: RULES[rule].hint,
+        stress,
+        rect: m.rect,
+      });
     };
 
     const maxLines = rules['max-lines'].value;

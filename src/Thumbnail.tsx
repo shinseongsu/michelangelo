@@ -12,7 +12,9 @@ function StaticNode({ node, parent }: { node: DesignNode; parent?: DesignNode })
       {node.type === 'text' && node.text}
       {node.type === 'image' && <img src={node.src} alt="" draggable={false} className="fill" />}
       {isMedia(node.type) && <MediaPlayer node={node} still />}
-      {node.children?.map((child) => <StaticNode key={child.id} node={child} parent={node} />)}
+      {node.children?.map((child) => (
+        <StaticNode key={child.id} node={child} parent={node} />
+      ))}
     </div>
   );
 }
@@ -22,7 +24,17 @@ export function Thumbnail({ doc, componentId, values, size }: { doc: DesignDoc; 
   const components = collectComponents(doc.nodes);
   const main = components.get(componentId);
   if (!main) return <div className="thumb" style={{ width: size, height: size }} />;
-  const [shown] = expand([{ ...makeInstance(main, 0, 0, values), id: `thumb-${main.id}`, widthMode: main.widthMode === 'fill' ? 'fixed' : main.widthMode, heightMode: main.heightMode === 'fill' ? 'fixed' : main.heightMode }], components);
+  const [shown] = expand(
+    [
+      {
+        ...makeInstance(main, 0, 0, values),
+        id: `thumb-${main.id}`,
+        widthMode: main.widthMode === 'fill' ? 'fixed' : main.widthMode,
+        heightMode: main.heightMode === 'fill' ? 'fixed' : main.heightMode,
+      },
+    ],
+    components,
+  );
   const scale = Math.min(1, (size - 4) / Math.max(1, main.width), (size - 4) / Math.max(1, main.height));
   return (
     <div className="thumb" style={{ width: size, height: size }} aria-hidden="true">

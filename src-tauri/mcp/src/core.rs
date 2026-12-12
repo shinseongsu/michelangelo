@@ -73,7 +73,19 @@ mod tests {
         let names: Vec<String> = tools().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
         assert_eq!(
             names,
-            ["get_guide", "get_outline", "get_layers", "add_layers", "update_layer", "set_override", "move_layer", "delete_layers", "replace_document", "validate", "export_html"]
+            [
+                "get_guide",
+                "get_outline",
+                "get_layers",
+                "add_layers",
+                "update_layer",
+                "set_override",
+                "move_layer",
+                "delete_layers",
+                "replace_document",
+                "validate",
+                "export_html"
+            ]
         );
     }
 
@@ -107,7 +119,8 @@ mod tests {
 
     #[test]
     fn number_tokens_stay_numbers() {
-        let doc = |value: Value| json!({ "version": 2, "tokens": [{ "id": "space", "name": "Space", "kind": "number", "value": value }], "nodes": [] }).to_string();
+        let doc =
+            |value: Value| json!({ "version": 2, "tokens": [{ "id": "space", "name": "Space", "kind": "number", "value": value }], "nodes": [] }).to_string();
         let ok = run_tool("validate", &json!({}), &doc(json!(4)), &CTX);
         assert_eq!((ok.is_error, ok.text.as_str()), (false, "문제 없음"));
         let legacy = run_tool("validate", &json!({}), &doc(json!("4")), &CTX);
@@ -115,7 +128,12 @@ mod tests {
         let bad = run_tool("validate", &json!({}), &doc(json!("4px")), &CTX);
         assert!(bad.is_error && bad.text.starts_with("tokens[0].value:"), "{}", bad.text);
 
-        let added = run_tool("add_layers", &json!({ "parentId": null, "layers": [{ "type": "frame", "x": 0, "y": 0, "width": 10, "height": 10, "style": { "borderRadius": "var(--token-space)" } }] }), &doc(json!(4)), &CTX);
+        let added = run_tool(
+            "add_layers",
+            &json!({ "parentId": null, "layers": [{ "type": "frame", "x": 0, "y": 0, "width": 10, "height": 10, "style": { "borderRadius": "var(--token-space)" } }] }),
+            &doc(json!(4)),
+            &CTX,
+        );
         let saved: Value = serde_json::from_str(&added.write.unwrap()).unwrap();
         assert_eq!(saved["tokens"][0]["value"], json!(4));
         let html = run_tool("export_html", &json!({}), &doc(json!(4)), &CTX).export_html.unwrap();
@@ -124,9 +142,13 @@ mod tests {
 
     #[test]
     fn grid_wrap_and_side_padding_validate_and_export() {
-        let doc = |layout: Value| json!({ "version": 2, "nodes": [{ "id": "home", "type": "frame", "x": 0, "y": 0, "width": 400, "height": 300, "layout": layout,
-            "children": [{ "id": "a", "type": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10, "widthMode": "fill" }] }] }).to_string();
-        let grid = doc(json!({ "direction": "grid", "columns": 4, "gap": 8, "padding": 16, "rowGap": 24, "paddingTop": 4, "align": "start", "justify": "start" }));
+        let doc = |layout: Value| {
+            json!({ "version": 2, "nodes": [{ "id": "home", "type": "frame", "x": 0, "y": 0, "width": 400, "height": 300, "layout": layout,
+            "children": [{ "id": "a", "type": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10, "widthMode": "fill" }] }] })
+            .to_string()
+        };
+        let grid =
+            doc(json!({ "direction": "grid", "columns": 4, "gap": 8, "padding": 16, "rowGap": 24, "paddingTop": 4, "align": "start", "justify": "start" }));
         let ok = run_tool("validate", &json!({}), &grid, &CTX);
         assert_eq!((ok.is_error, ok.text.as_str()), (false, "문제 없음"));
         let html = run_tool("export_html", &json!({}), &grid, &CTX).export_html.unwrap();

@@ -12,7 +12,18 @@ import { LayersPanel } from './LayersPanel';
 import { MotionExport, motionTarget } from './MotionExport';
 import { PagesPanel } from './PagesPanel';
 import { exportHtml, sitePages } from './render';
-import { collectComponents, createComponent, DEFAULT_LAYOUT, deleteNodes, editNodes, findContext, isComposite, makeInstance, pageRight, resolveView } from './resolve';
+import {
+  collectComponents,
+  createComponent,
+  DEFAULT_LAYOUT,
+  deleteNodes,
+  editNodes,
+  findContext,
+  isComposite,
+  makeInstance,
+  pageRight,
+  resolveView,
+} from './resolve';
 import { stressDoc } from './textCheck';
 import type { RuleId, StressOptions, TextLintConfig } from './textCheck';
 import { TextCheckPanel } from './TextCheckPanel';
@@ -80,7 +91,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   // Canvas pages (Figma's pages list): the canvas and layers show one page's top-level nodes at a time.
   const [pageId, setPageId] = useState<string | null>(null);
   const pages = useMemo(() => (doc ? canvasPages(doc) : []), [doc]);
-  const currentPage = pages.some((p) => p.id === pageId) ? pageId! : pages[0]?.id ?? '';
+  const currentPage = pages.some((p) => p.id === pageId) ? pageId! : (pages[0]?.id ?? '');
   const pageNodes = useMemo(() => (doc ? nodesOnPage(doc, currentPage) : []), [doc, currentPage]);
   const visible = useMemo(() => new Set(pageNodes.map((n) => n.id)), [pageNodes]);
   const pageView = useMemo(() => view.filter((n) => visible.has(n.id)), [view, visible]);
@@ -148,10 +159,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     const sites = sitePages(current.nodes);
     const root = selection[0] ? findPath(view, selection[0])?.[0].id : undefined;
     const page = sites.find((p) => p.id === root) ?? sites.find((p) => visible.has(p.id)) ?? sites[0];
-    const widths = [
-      { label: '기본', width: '100%' },
-      ...(page?.breakpoints ?? []).map((b) => ({ label: `${b.name} ${b.width}`, width: `${b.width}px` })),
-    ];
+    const widths = [{ label: '기본', width: '100%' }, ...(page?.breakpoints ?? []).map((b) => ({ label: `${b.name} ${b.width}`, width: `${b.width}px` }))];
     setPreview({ html: exportHtml(current, page?.id), width: '100%', widths });
   };
 
@@ -184,7 +192,13 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
 
   useEffect(() => {
     const ownLayers = () => selection.filter((id) => !isComposite(id));
-    const roots = (current: DesignDoc) => ownLayers().filter((id) => !findPath(current.nodes, id)?.slice(0, -1).some((a) => selection.includes(a.id)));
+    const roots = (current: DesignDoc) =>
+      ownLayers().filter(
+        (id) =>
+          !findPath(current.nodes, id)
+            ?.slice(0, -1)
+            .some((a) => selection.includes(a.id)),
+      );
 
     /** The variant of a set the selection shows, when one main is selected as a variant rather than as the set. */
     const selectedVariant = (current: DesignDoc) => {
@@ -249,8 +263,15 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
 
       if (cmd) {
         switch (e.code) {
-          case 'KeyZ': handled(); if (e.shiftKey) store.redo(); else store.undo(); return;
-          case 'KeyA': handled(); setSelection((parentOf(view, selection[0] ?? '')?.children ?? pageView).map((n) => n.id)); return;
+          case 'KeyZ':
+            handled();
+            if (e.shiftKey) store.redo();
+            else store.undo();
+            return;
+          case 'KeyA':
+            handled();
+            setSelection((parentOf(view, selection[0] ?? '')?.children ?? pageView).map((n) => n.id));
+            return;
           case 'KeyC':
             handled();
             clipboard.current = roots(current).map((id) => findNode(current.nodes, id)!);
@@ -262,13 +283,19 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
             store.commit(deleteNodes(current, selection, context));
             setSelection([]);
             return;
-          case 'KeyV': handled(); paste(clipboard.current); return;
+          case 'KeyV':
+            handled();
+            paste(clipboard.current);
+            return;
           case 'KeyD': {
             handled();
             // As in Figma, duplicating a variant adds one to its set; duplicating the set copies the whole component.
             const variant = selectedVariant(current);
             if (variant) addVariantCopy(current, variant);
-            else { copiedVariant.current = null; paste(roots(current).map((id) => findNode(current.nodes, id)!)); }
+            else {
+              copiedVariant.current = null;
+              paste(roots(current).map((id) => findNode(current.nodes, id)!));
+            }
             return;
           }
           case 'KeyB':
@@ -289,30 +316,58 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
               setSelection([result.id]);
             }
             return;
-          case 'KeyP': handled(); openPreview(); return;
-          case 'Digit0': handled(); setViewport((v) => ({ ...v, zoom: 1 })); return;
-          case 'Equal': handled(); setViewport((v) => ({ ...v, zoom: Math.min(32, v.zoom * 1.25) })); return;
-          case 'Minus': handled(); setViewport((v) => ({ ...v, zoom: Math.max(0.02, v.zoom / 1.25) })); return;
+          case 'KeyP':
+            handled();
+            openPreview();
+            return;
+          case 'Digit0':
+            handled();
+            setViewport((v) => ({ ...v, zoom: 1 }));
+            return;
+          case 'Equal':
+            handled();
+            setViewport((v) => ({ ...v, zoom: Math.min(32, v.zoom * 1.25) }));
+            return;
+          case 'Minus':
+            handled();
+            setViewport((v) => ({ ...v, zoom: Math.max(0.02, v.zoom / 1.25) }));
+            return;
         }
         return;
       }
 
-      if (e.shiftKey && e.code === 'Digit1') { handled(); fit(nodesOnPage(current, currentPage)); return; }
+      if (e.shiftKey && e.code === 'Digit1') {
+        handled();
+        fit(nodesOnPage(current, currentPage));
+        return;
+      }
       if (e.shiftKey && e.code === 'KeyA') {
         handled();
         const frames = selection.filter((id) => findNode(view, id)?.type === 'frame');
         store.commit(editNodes(current, frames, (n) => ({ ...n, layout: n.layout ?? DEFAULT_LAYOUT }), context));
         return;
       }
-      if (TOOL_KEYS[e.code] && !e.shiftKey) { handled(); setTool(TOOL_KEYS[e.code]); return; }
+      if (TOOL_KEYS[e.code] && !e.shiftKey) {
+        handled();
+        setTool(TOOL_KEYS[e.code]);
+        return;
+      }
       if (e.key === 'Escape') {
         setTool('move');
         const parent = selection[0] ? parentOf(view, selection[0]) : undefined;
         setSelection(parent ? [parent.id] : []);
         return;
       }
-      if (e.code === 'BracketRight') { handled(); reorder(1); return; }
-      if (e.code === 'BracketLeft') { handled(); reorder(-1); return; }
+      if (e.code === 'BracketRight') {
+        handled();
+        reorder(1);
+        return;
+      }
+      if (e.code === 'BracketLeft') {
+        handled();
+        reorder(-1);
+        return;
+      }
       if ((e.key === 'Backspace' || e.key === 'Delete') && selection.length) {
         handled();
         store.commit(deleteNodes(current, selection, context));
@@ -363,26 +418,29 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   }, [doc]);
   useEffect(() => {
     if (!doc || !isDesktop()) return;
-    const timer = window.setTimeout(async () => {
-      // Drawing the cover takes a moment of the main thread, so it waits for a quiet spell: no input for 2 s
-      // and the canvas still. It never runs during the benchmark.
-      if (benchRunning()) return;
-      for (let tries = 0; Date.now() - lastInput() < 2000 || isCanvasMoving(); tries++) {
-        if (tries > 120) return;
-        await new Promise((r) => setTimeout(r, 500));
-      }
-      const current = store.get();
-      const frame = coverFrame(current, resolveView(current, null));
-      if (!frame) return;
-      try {
-        const bytes = await captureFrame(frame);
-        if (!bytes) return;
-        await workspace.saveThumbnail(bytes);
-        coverTaken.current = true;
-      } catch (e) {
-        console.warn('[michelangelo] could not draw the cover picture', e);
-      }
-    }, coverTaken.current ? 60000 : 9000);
+    const timer = window.setTimeout(
+      async () => {
+        // Drawing the cover takes a moment of the main thread, so it waits for a quiet spell: no input for 2 s
+        // and the canvas still. It never runs during the benchmark.
+        if (benchRunning()) return;
+        for (let tries = 0; Date.now() - lastInput() < 2000 || isCanvasMoving(); tries++) {
+          if (tries > 120) return;
+          await new Promise((r) => setTimeout(r, 500));
+        }
+        const current = store.get();
+        const frame = coverFrame(current, resolveView(current, null));
+        if (!frame) return;
+        try {
+          const bytes = await captureFrame(frame);
+          if (!bytes) return;
+          await workspace.saveThumbnail(bytes);
+          coverTaken.current = true;
+        } catch (e) {
+          console.warn('[michelangelo] could not draw the cover picture', e);
+        }
+      },
+      coverTaken.current ? 60000 : 9000,
+    );
     return () => window.clearTimeout(timer);
   }, [doc, currentPage, store]);
 
@@ -397,16 +455,19 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   const saveTextLint = (config: TextLintConfig) => store.commit({ ...store.get(), textLint: config } as DesignDoc);
   const setLayerRule = (id: string, rule: RuleId, value: number | undefined) => {
     const current = store.get();
-    store.commit({
-      ...current,
-      nodes: updateNodes(current.nodes, [id], (n) => {
-        const lint = { ...(n as DesignNode & { lint?: Record<string, unknown> }).lint };
-        if (value === undefined) delete lint[rule];
-        else lint[rule] = value;
-        const { lint: _old, ...rest } = n as DesignNode & { lint?: unknown };
-        return (Object.keys(lint).length ? { ...rest, lint } : rest) as DesignNode;
-      }),
-    }, { merge: true });
+    store.commit(
+      {
+        ...current,
+        nodes: updateNodes(current.nodes, [id], (n) => {
+          const lint = { ...(n as DesignNode & { lint?: Record<string, unknown> }).lint };
+          if (value === undefined) delete lint[rule];
+          else lint[rule] = value;
+          const { lint: _old, ...rest } = n as DesignNode & { lint?: unknown };
+          return (Object.keys(lint).length ? { ...rest, lint } : rest) as DesignNode;
+        }),
+      },
+      { merge: true },
+    );
   };
 
   return (
@@ -421,30 +482,104 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
           <div className="brand">Michelangelo</div>
         )}
         {active && (
-          <button className={`bp-chip ${active.kind}`} onClick={() => setContext(null)} title={active.kind === 'variant' ? '기본 베리언트로 돌아가기' : '기본 레이아웃으로 돌아가기'}>
-            {active.kind === 'variant' ? `${active.owner.name ?? active.owner.id} · ${variantLabel(active.owner, active.entry.id)} 베리언트` : `${active.entry.name} ${active.entry.width}`} 편집 중 <Icon name="close" size={11} />
+          <button
+            className={`bp-chip ${active.kind}`}
+            onClick={() => setContext(null)}
+            title={active.kind === 'variant' ? '기본 베리언트로 돌아가기' : '기본 레이아웃으로 돌아가기'}
+          >
+            {active.kind === 'variant'
+              ? `${active.owner.name ?? active.owner.id} · ${variantLabel(active.owner, active.entry.id)} 베리언트`
+              : `${active.entry.name} ${active.entry.width}`}{' '}
+            편집 중 <Icon name="close" size={11} />
           </button>
         )}
-        <div className="doc-status">{status}{notice && ` · ${notice}`}</div>
+        <div className="doc-status">
+          {status}
+          {notice && ` · ${notice}`}
+        </div>
         <div className="top-actions">
-          <button className="zoom" aria-label="화면에 맞추기" onClick={() => fit(nodesOnPage(store.get(), currentPage))}>{Math.round(viewport.zoom * 100)}%</button>
-          <button className={`ghost ${textCheck ? 'on' : ''}`} aria-pressed={Boolean(textCheck)} onClick={() => setTextCheck(textCheck ? null : { fontScale: 1, lengthScale: 1 })}><Icon name="text" size={14} />문구 점검</button>
-          <button className="ghost" title="선택한 프레임을 Lottie·동영상으로" onClick={() => { const t = motionTarget(view, selection, visible, findPath); if (t) setMotion(t); else setNotice('내보낼 프레임이 없습니다'); }}><Icon name="lottie" size={14} />모션</button>
-          <button className="ghost" onClick={exportSite}><Icon name="download" size={14} />내보내기</button>
-          <button className="primary" onClick={openPreview}><Icon name="play" size={12} />미리보기</button>
+          <button className="zoom" aria-label="화면에 맞추기" onClick={() => fit(nodesOnPage(store.get(), currentPage))}>
+            {Math.round(viewport.zoom * 100)}%
+          </button>
+          <button
+            className={`ghost ${textCheck ? 'on' : ''}`}
+            aria-pressed={Boolean(textCheck)}
+            onClick={() => setTextCheck(textCheck ? null : { fontScale: 1, lengthScale: 1 })}
+          >
+            <Icon name="text" size={14} />
+            문구 점검
+          </button>
+          <button
+            className="ghost"
+            title="선택한 프레임을 Lottie·동영상으로"
+            onClick={() => {
+              const t = motionTarget(view, selection, visible, findPath);
+              if (t) setMotion(t);
+              else setNotice('내보낼 프레임이 없습니다');
+            }}
+          >
+            <Icon name="lottie" size={14} />
+            모션
+          </button>
+          <button className="ghost" onClick={exportSite}>
+            <Icon name="download" size={14} />
+            내보내기
+          </button>
+          <button className="primary" onClick={openPreview}>
+            <Icon name="play" size={12} />
+            미리보기
+          </button>
         </div>
       </header>
       {errors.length > 0 && (
         <div className="errors" role="alert">
           <strong>design/page.json이 잘못되어 마지막 정상 상태를 유지하고 있습니다</strong>
-          {errors.map((error) => <div key={error}>{error}</div>)}
+          {errors.map((error) => (
+            <div key={error}>{error}</div>
+          ))}
         </div>
       )}
       <main>
-        {doc && <Profiler id="layers" onRender={onRender}><LayersPanelMemo doc={doc} store={store} selection={selection} setSelection={setSelection} context={context} setContext={setContext} setHoverId={setHoverId} onInsertInstance={insertInstance} setPickedSet={setPickedSet} visible={visible}
-          pages={pagesPanel} /></Profiler>}
+        {doc && (
+          <Profiler id="layers" onRender={onRender}>
+            <LayersPanelMemo
+              doc={doc}
+              store={store}
+              selection={selection}
+              setSelection={setSelection}
+              context={context}
+              setContext={setContext}
+              setHoverId={setHoverId}
+              onInsertInstance={insertInstance}
+              setPickedSet={setPickedSet}
+              visible={visible}
+              pages={pagesPanel}
+            />
+          </Profiler>
+        )}
         <div className="stage-wrap">
-          {canvasDoc && <Profiler id="canvas" onRender={onRender}><Canvas doc={canvasDoc} store={store} selection={selection} setSelection={setSelection} context={context} setContext={setContext} tool={tool} setTool={setTool} hoverId={hoverId} setHoverId={setHoverId} viewport={viewport} setViewport={setViewport} pickedSet={pickedSet} setPickedSet={setPickedSet} visible={visible} cull={!textCheck && !motion} /></Profiler>}
+          {canvasDoc && (
+            <Profiler id="canvas" onRender={onRender}>
+              <Canvas
+                doc={canvasDoc}
+                store={store}
+                selection={selection}
+                setSelection={setSelection}
+                context={context}
+                setContext={setContext}
+                tool={tool}
+                setTool={setTool}
+                hoverId={hoverId}
+                setHoverId={setHoverId}
+                viewport={viewport}
+                setViewport={setViewport}
+                pickedSet={pickedSet}
+                setPickedSet={setPickedSet}
+                visible={visible}
+                cull={!textCheck && !motion}
+              />
+            </Profiler>
+          )}
           {doc && textCheck && (
             <TextCheckPanel
               doc={doc}
@@ -452,7 +587,10 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
               stress={textCheck}
               setStress={setTextCheck}
               selectedId={selection.length === 1 ? selection[0] : null}
-              onSelect={(id, ctx) => { setContext(ctx); setSelection([id]); }}
+              onSelect={(id, ctx) => {
+                setContext(ctx);
+                setSelection([id]);
+              }}
               onSaveConfig={saveTextLint}
               onSetLayerRule={setLayerRule}
               onClose={() => setTextCheck(null)}
@@ -460,11 +598,26 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
           )}
           <div className="toolbar" role="toolbar">
             {TOOLS.map(({ tool: t, icon, label }) => (
-              <button key={t} className={tool === t ? 'active' : ''} title={label} aria-label={label} aria-pressed={tool === t} onClick={() => setTool(t)}><Icon name={icon} size={18} /></button>
+              <button key={t} className={tool === t ? 'active' : ''} title={label} aria-label={label} aria-pressed={tool === t} onClick={() => setTool(t)}>
+                <Icon name={icon} size={18} />
+              </button>
             ))}
           </div>
         </div>
-        {doc && <Profiler id="design" onRender={onRender}><DesignPanelMemo doc={doc} store={store} selection={selection} zoom={viewport.zoom} context={context} setContext={setContext} setSelection={setSelection} pickedSet={pickedSet} /></Profiler>}
+        {doc && (
+          <Profiler id="design" onRender={onRender}>
+            <DesignPanelMemo
+              doc={doc}
+              store={store}
+              selection={selection}
+              zoom={viewport.zoom}
+              context={context}
+              setContext={setContext}
+              setSelection={setSelection}
+              pickedSet={pickedSet}
+            />
+          </Profiler>
+        )}
       </main>
       {perfHud && <PerfHud onClose={() => setPerfHud(false)} />}
       {motion && doc && (
@@ -475,10 +628,14 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
           <div className="preview-bar">
             <div className="segmented">
               {preview.widths.map((p) => (
-                <button key={p.label} className={preview.width === p.width ? 'active' : ''} onClick={() => setPreview({ ...preview, width: p.width })}>{p.label}</button>
+                <button key={p.label} className={preview.width === p.width ? 'active' : ''} onClick={() => setPreview({ ...preview, width: p.width })}>
+                  {p.label}
+                </button>
               ))}
             </div>
-            <button className="icon-btn" aria-label="미리보기 닫기" onClick={() => setPreview(null)}><Icon name="close" /></button>
+            <button className="icon-btn" aria-label="미리보기 닫기" onClick={() => setPreview(null)}>
+              <Icon name="close" />
+            </button>
           </div>
           <div className="preview-body">
             <iframe title="미리보기" sandbox="allow-scripts" srcDoc={preview.html} style={{ width: preview.width }} />

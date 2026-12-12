@@ -11,7 +11,7 @@ const PATHS = {
   component: 'M12 2.5l3.5 3.5L12 9.5 8.5 6zM12 14.5l3.5 3.5-3.5 3.5-3.5-3.5zM6 8.5L9.5 12 6 15.5 2.5 12zM18 8.5l3.5 3.5-3.5 3.5-3.5-3.5z',
   instance: 'M12 3l9 9-9 9-9-9z',
   monitor: 'M3 5h18v11H3zM9 20h6M12 16v4',
-  hand:'M8 12V6a1.5 1.5 0 013 0v5-7a1.5 1.5 0 013 0v7-5a1.5 1.5 0 013 0v9c0 4-2.5 6-6 6-3 0-4.5-1.5-6-4l-2-4c-.8-1.6 1.4-2.7 2.5-1.3z',
+  hand: 'M8 12V6a1.5 1.5 0 013 0v5-7a1.5 1.5 0 013 0v7-5a1.5 1.5 0 013 0v9c0 4-2.5 6-6 6-3 0-4.5-1.5-6-4l-2-4c-.8-1.6 1.4-2.7 2.5-1.3z',
   play: 'M7 4l13 8-13 8z',
   download: 'M12 4v11M7 11l5 5 5-5M5 20h14',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7zM12 15a3 3 0 100-6 3 3 0 000 6z',
@@ -37,7 +37,17 @@ export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d={PATHS[name]} />
     </svg>
   );

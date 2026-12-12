@@ -36,7 +36,11 @@ const MAX_MS = 60_000;
 // ---------- curves ----------
 
 /** Progress 0..1 (springs may overshoot) of a transition at `u` = elapsed / duration. */
-interface Curve { duration: number; delay: number; at: (u: number) => number }
+interface Curve {
+  duration: number;
+  delay: number;
+  at: (u: number) => number;
+}
 
 function cubicBezier([x1, y1, x2, y2]: [number, number, number, number]) {
   const bx = (s: number) => 3 * x1 * s * (1 - s) ** 2 + 3 * x2 * s * s * (1 - s) + s ** 3;
@@ -44,7 +48,9 @@ function cubicBezier([x1, y1, x2, y2]: [number, number, number, number]) {
   return (x: number) => {
     if (x <= 0) return 0;
     if (x >= 1) return 1;
-    let lo = 0, hi = 1, s = x;
+    let lo = 0,
+      hi = 1,
+      s = x;
     for (let i = 0; i < 40; i++) {
       s = (lo + hi) / 2;
       if (bx(s) < x) lo = s;
@@ -88,10 +94,22 @@ function appearCurve(a: Appear): Curve {
 
 // ---------- motion of one layer ----------
 
-interface Pose { opacity: number; x: number; y: number; scale: number; rotate: number; skew: number }
+interface Pose {
+  opacity: number;
+  x: number;
+  y: number;
+  scale: number;
+  rotate: number;
+  skew: number;
+}
 const REST: Pose = { opacity: 1, x: 0, y: 0, scale: 1, rotate: 0, skew: 0 };
 const toPose = (v: MotionValues): Pose => ({
-  opacity: v.opacity ?? 1, x: v.x ?? 0, y: v.y ?? 0, scale: v.scale ?? 1, rotate: v.rotate ?? 0, skew: v.skew ?? 0,
+  opacity: v.opacity ?? 1,
+  x: v.x ?? 0,
+  y: v.y ?? 0,
+  scale: v.scale ?? 1,
+  rotate: v.rotate ?? 0,
+  skew: v.skew ?? 0,
 });
 const lerp = (a: Pose, b: Pose, p: number): Pose => ({
   opacity: a.opacity + (b.opacity - a.opacity) * p,
@@ -103,15 +121,26 @@ const lerp = (a: Pose, b: Pose, p: number): Pose => ({
 });
 /** Appear and loop run together, as in the site: offsets add, opacity and scale multiply. */
 const combine = (a: Pose, b: Pose): Pose => ({
-  opacity: a.opacity * b.opacity, x: a.x + b.x, y: a.y + b.y, scale: a.scale * b.scale, rotate: a.rotate + b.rotate, skew: a.skew + b.skew,
+  opacity: a.opacity * b.opacity,
+  x: a.x + b.x,
+  y: a.y + b.y,
+  scale: a.scale * b.scale,
+  rotate: a.rotate + b.rotate,
+  skew: a.skew + b.skew,
 });
 
-interface Motion { at: (ms: number) => Pose; end: number; cycle?: { start: number; length: number } }
+interface Motion {
+  at: (ms: number) => Pose;
+  end: number;
+  cycle?: { start: number; length: number };
+}
 
 function motionOf(node: DesignNode, warn: (m: string) => void): Motion | null {
   const parts: Motion[] = [];
   const name = node.name ?? node.id;
-  const check3d = (v: MotionValues) => { if (v.rotateX || v.rotateY) warn(`${name}: 3D 회전(rotateX/rotateY)은 Lottie에서 빠집니다`); };
+  const check3d = (v: MotionValues) => {
+    if (v.rotateX || v.rotateY) warn(`${name}: 3D 회전(rotateX/rotateY)은 Lottie에서 빠집니다`);
+  };
 
   const startFrom = (from: MotionValues, c: Curve) => {
     check3d(from);
@@ -168,13 +197,20 @@ function animated(values: number[][], eps: number): Json {
   const stack: [number, number][] = [[0, values.length - 1]];
   while (stack.length) {
     const [a, b] = stack.pop()!;
-    let worst = -1, at = -1;
+    let worst = -1,
+      at = -1;
     for (let i = a + 1; i < b; i++) {
       const p = (i - a) / (b - a);
       const d = Math.max(...values[i].map((x, k) => Math.abs(x - (values[a][k] + (values[b][k] - values[a][k]) * p))));
-      if (d > worst) { worst = d; at = i; }
+      if (d > worst) {
+        worst = d;
+        at = i;
+      }
     }
-    if (worst > eps) { keep.add(at); stack.push([a, at], [at, b]); }
+    if (worst > eps) {
+      keep.add(at);
+      stack.push([a, at], [at, b]);
+    }
   }
   const frames = [...keep].sort((x, y) => x - y);
   const dims = values[0].length;
@@ -197,24 +233,44 @@ function parseColor(css: string): [number, number, number, number] | null {
   if (hex) return [parseInt(hex[1], 16) / 255, parseInt(hex[2], 16) / 255, parseInt(hex[3], 16) / 255, 1];
   const m = v.match(/rgba?\(([^)]+)\)/);
   if (!m) return null;
-  const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+  const p = m[1]
+    .split(/[\s,/]+/)
+    .filter(Boolean)
+    .map(Number);
   return [p[0] / 255, p[1] / 255, p[2] / 255, p[3] ?? 1];
 }
 
 /** Splits on commas that are not inside parentheses. */
 function splitTop(s: string): string[] {
   const out: string[] = [];
-  let depth = 0, start = 0;
+  let depth = 0,
+    start = 0;
   for (let i = 0; i < s.length; i++) {
     if (s[i] === '(') depth++;
     else if (s[i] === ')') depth--;
-    else if (s[i] === ',' && depth === 0) { out.push(s.slice(start, i).trim()); start = i + 1; }
+    else if (s[i] === ',' && depth === 0) {
+      out.push(s.slice(start, i).trim());
+      start = i + 1;
+    }
   }
   out.push(s.slice(start).trim());
   return out;
 }
 
-const SIDES: Record<string, number> = { top: 0, right: 90, bottom: 180, left: 270, 'top right': 45, 'right top': 45, 'bottom right': 135, 'right bottom': 135, 'bottom left': 225, 'left bottom': 225, 'top left': 315, 'left top': 315 };
+const SIDES: Record<string, number> = {
+  top: 0,
+  right: 90,
+  bottom: 180,
+  left: 270,
+  'top right': 45,
+  'right top': 45,
+  'bottom right': 135,
+  'right bottom': 135,
+  'bottom left': 225,
+  'left bottom': 225,
+  'top left': 315,
+  'left top': 315,
+};
 
 /** A linear-gradient as a Lottie gradient fill in a w×h box, or null. */
 function gradientFill(css: string, w: number, h: number): Json | null {
@@ -223,8 +279,13 @@ function gradientFill(css: string, w: number, h: number): Json | null {
   const parts = splitTop(m[1]);
   let angle = 180;
   const dir = parts[0].match(/^(-?[\d.]+)(deg|turn|rad)$/) ?? null;
-  if (dir) { angle = Number(dir[1]) * (dir[2] === 'turn' ? 360 : dir[2] === 'rad' ? 180 / Math.PI : 1); parts.shift(); }
-  else if (parts[0].startsWith('to ')) { angle = SIDES[parts[0].slice(3).trim()] ?? 180; parts.shift(); }
+  if (dir) {
+    angle = Number(dir[1]) * (dir[2] === 'turn' ? 360 : dir[2] === 'rad' ? 180 / Math.PI : 1);
+    parts.shift();
+  } else if (parts[0].startsWith('to ')) {
+    angle = SIDES[parts[0].slice(3).trim()] ?? 180;
+    parts.shift();
+  }
   const stops = parts.map((p) => {
     const pos = p.match(/\s(-?[\d.]+)%$/);
     const color = parseColor(pos ? p.slice(0, pos.index).trim() : p);
@@ -232,15 +293,23 @@ function gradientFill(css: string, w: number, h: number): Json | null {
   });
   if (stops.length < 2 || stops.some((s) => !s)) return null;
   const list = stops as { color: [number, number, number, number]; pos?: number }[];
-  list.forEach((s, i) => { s.pos ??= i / (list.length - 1); });
+  list.forEach((s, i) => {
+    s.pos ??= i / (list.length - 1);
+  });
   const rad = (angle * Math.PI) / 180;
   const len = Math.abs(w * Math.sin(rad)) + Math.abs(h * Math.cos(rad));
-  const dx = (Math.sin(rad) * len) / 2, dy = (-Math.cos(rad) * len) / 2;
+  const dx = (Math.sin(rad) * len) / 2,
+    dy = (-Math.cos(rad) * len) / 2;
   const colors = list.flatMap((s) => [r3(s.pos!), ...s.color.slice(0, 3).map(r3)]);
   const alpha = list.some((s) => s.color[3] < 1) ? list.flatMap((s) => [r3(s.pos!), r3(s.color[3])]) : [];
   return {
-    ty: 'gf', nm: 'Fill', o: { a: 0, k: 100 }, r: 1, t: 1,
-    s: { a: 0, k: [r3(w / 2 - dx), r3(h / 2 - dy)] }, e: { a: 0, k: [r3(w / 2 + dx), r3(h / 2 + dy)] },
+    ty: 'gf',
+    nm: 'Fill',
+    o: { a: 0, k: 100 },
+    r: 1,
+    t: 1,
+    s: { a: 0, k: [r3(w / 2 - dx), r3(h / 2 - dy)] },
+    e: { a: 0, k: [r3(w / 2 + dx), r3(h / 2 + dy)] },
     g: { p: list.length, k: { a: 0, k: [...colors, ...alpha] } },
   };
 }
@@ -278,20 +347,32 @@ function rasterText(el: HTMLElement, w: number, h: number): string | null {
     ctx.textBaseline = 'alphabetic';
     const ascent = ctx.measureText('Hg').fontBoundingBoxAscent;
     const spaced = cs.letterSpacing !== 'normal' && parseFloat(cs.letterSpacing) !== 0;
-    let run = '', runX = 0, runTop = NaN;
-    const flush = () => { if (run.trim()) ctx.fillText(run, runX, runTop + ascent); run = ''; };
+    let run = '',
+      runX = 0,
+      runTop = NaN;
+    const flush = () => {
+      if (run.trim()) ctx.fillText(run, runX, runTop + ascent);
+      run = '';
+    };
     let offset = 0;
     for (const ch of Array.from(t.data)) {
       range.setStart(t, offset);
       range.setEnd(t, offset + ch.length);
       offset += ch.length;
-      if (ch === '\n') { flush(); continue; }
+      if (ch === '\n') {
+        flush();
+        continue;
+      }
       const rects = range.getClientRects();
       const r = rects[rects.length - 1];
       if (!r) continue;
       const x = (r.left - box.left) / zoom;
       const top = (r.top - box.top) / zoom;
-      if (spaced || Number.isNaN(runTop) || Math.abs(top - runTop) > 1) { flush(); runX = x; runTop = top; }
+      if (spaced || Number.isNaN(runTop) || Math.abs(top - runTop) > 1) {
+        flush();
+        runX = x;
+        runTop = top;
+      }
       run += ch;
     }
     flush();
@@ -314,8 +395,13 @@ async function loadImage(src: string): Promise<CanvasImageSource> {
 /** Draws `source` into a w×h box like `object-fit`, clipped to the corner radius. */
 function rasterFit(source: CanvasImageSource, sw: number, sh: number, w: number, h: number, fit: string, radius: number): string {
   const { c, ctx } = newCanvas(w, h);
-  if (radius > 0) { ctx.beginPath(); ctx.roundRect(0, 0, w, h, radius); ctx.clip(); }
-  let dw = w, dh = h;
+  if (radius > 0) {
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, radius);
+    ctx.clip();
+  }
+  let dw = w,
+    dh = h;
   if (fit !== 'fill' && sw && sh) {
     const s = fit === 'contain' ? Math.min(w / sw, h / sh) : Math.max(w / sw, h / sh);
     dw = sw * s;
@@ -352,10 +438,27 @@ function paint(el: HTMLElement, node: DesignNode, w: number, h: number, ctx: Ctx
   const bw = parseFloat(cs.borderTopWidth) || 0;
   const hasBorder = bw > 0 && cs.borderTopStyle !== 'none' && cs.borderTopStyle !== 'hidden';
   // The border is inside the box (border-box), and a Lottie stroke is centered on its path.
-  const path = (inset: number) => (ellipse
-    ? { ty: 'el', nm: 'Path', d: 1, s: { a: 0, k: [r3(w - inset * 2), r3(h - inset * 2)] }, p: { a: 0, k: [r3(w / 2), r3(h / 2)] } }
-    : { ty: 'rc', nm: 'Path', d: 1, s: { a: 0, k: [r3(w - inset * 2), r3(h - inset * 2)] }, p: { a: 0, k: [r3(w / 2), r3(h / 2)] }, r: { a: 0, k: r3(Math.max(0, radius - inset)) } });
-  const tr = () => ({ ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 }, sk: { a: 0, k: 0 }, sa: { a: 0, k: 0 } });
+  const path = (inset: number) =>
+    ellipse
+      ? { ty: 'el', nm: 'Path', d: 1, s: { a: 0, k: [r3(w - inset * 2), r3(h - inset * 2)] }, p: { a: 0, k: [r3(w / 2), r3(h / 2)] } }
+      : {
+          ty: 'rc',
+          nm: 'Path',
+          d: 1,
+          s: { a: 0, k: [r3(w - inset * 2), r3(h - inset * 2)] },
+          p: { a: 0, k: [r3(w / 2), r3(h / 2)] },
+          r: { a: 0, k: r3(Math.max(0, radius - inset)) },
+        };
+  const tr = () => ({
+    ty: 'tr',
+    p: { a: 0, k: [0, 0] },
+    a: { a: 0, k: [0, 0] },
+    s: { a: 0, k: [100, 100] },
+    r: { a: 0, k: 0 },
+    o: { a: 0, k: 100 },
+    sk: { a: 0, k: 0 },
+    sa: { a: 0, k: 0 },
+  });
 
   const image = cs.backgroundImage && cs.backgroundImage !== 'none' ? cs.backgroundImage : '';
   const color = parseColor(cs.backgroundColor);
@@ -364,11 +467,30 @@ function paint(el: HTMLElement, node: DesignNode, w: number, h: number, ctx: Ctx
     fill = gradientFill(image, w, h);
     if (!fill) ctx.warn(`${name}: 이 배경(${image.slice(0, 40)}…)은 지원하지 않아 빠집니다`);
   }
-  if (!fill && color && color[3] > 0) fill = { ty: 'fl', nm: 'Fill', c: { a: 0, k: color.slice(0, 3).map(r3).concat(1) }, o: { a: 0, k: r3(color[3] * 100) }, r: 1 };
+  if (!fill && color && color[3] > 0)
+    fill = { ty: 'fl', nm: 'Fill', c: { a: 0, k: color.slice(0, 3).map(r3).concat(1) }, o: { a: 0, k: r3(color[3] * 100) }, r: 1 };
   if (fill) items.push({ ty: 'gr', nm: 'Fill', it: [path(0), fill, tr()] });
   if (hasBorder) {
     const bc = parseColor(cs.borderTopColor);
-    if (bc) items.push({ ty: 'gr', nm: 'Border', it: [path(bw / 2), { ty: 'st', nm: 'Stroke', c: { a: 0, k: bc.slice(0, 3).map(r3).concat(1) }, o: { a: 0, k: r3(bc[3] * 100) }, w: { a: 0, k: bw }, lc: 2, lj: 2, ml: 4 }, tr()] });
+    if (bc)
+      items.push({
+        ty: 'gr',
+        nm: 'Border',
+        it: [
+          path(bw / 2),
+          {
+            ty: 'st',
+            nm: 'Stroke',
+            c: { a: 0, k: bc.slice(0, 3).map(r3).concat(1) },
+            o: { a: 0, k: r3(bc[3] * 100) },
+            w: { a: 0, k: bw },
+            lc: 2,
+            lj: 2,
+            ml: 4,
+          },
+          tr(),
+        ],
+      });
   }
   // Lottie draws earlier items on top, so the border goes first.
   items.reverse();
@@ -377,22 +499,43 @@ function paint(el: HTMLElement, node: DesignNode, w: number, h: number, ctx: Ctx
   return items;
 }
 
-interface Box { x: number; y: number; w: number; h: number }
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
 
 function transform(box: Box, opacity: number, motion: Motion | null, ctx: Ctx): Json {
-  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  const cx = box.x + box.w / 2,
+    cy = box.y + box.h / 2;
   const sample = (fn: (p: Pose) => number[]) => {
     const out: number[][] = [];
     for (let f = 0; f <= ctx.frames; f++) out.push(fn(motion ? motion.at((f / ctx.fps) * 1000) : REST));
     return out;
   };
   return {
-    o: animated(sample((p) => [Math.max(0, Math.min(1, p.opacity * opacity)) * 100]), 0.2),
-    r: animated(sample((p) => [p.rotate]), 0.05),
-    p: animated(sample((p) => [cx + p.x, cy + p.y, 0]), 0.05),
+    o: animated(
+      sample((p) => [Math.max(0, Math.min(1, p.opacity * opacity)) * 100]),
+      0.2,
+    ),
+    r: animated(
+      sample((p) => [p.rotate]),
+      0.05,
+    ),
+    p: animated(
+      sample((p) => [cx + p.x, cy + p.y, 0]),
+      0.05,
+    ),
     a: { a: 0, k: [r3(box.w / 2), r3(box.h / 2), 0] },
-    s: animated(sample((p) => [p.scale * 100, p.scale * 100, 100]), 0.05),
-    sk: animated(sample((p) => [p.skew]), 0.05),
+    s: animated(
+      sample((p) => [p.scale * 100, p.scale * 100, 100]),
+      0.05,
+    ),
+    sk: animated(
+      sample((p) => [p.skew]),
+      0.05,
+    ),
     sa: { a: 0, k: 0 },
   };
 }
@@ -424,12 +567,22 @@ async function layersFor(node: DesignNode, el: HTMLElement, box: Box, ctx: Ctx, 
     const m = clips ? 0 : SPILL;
     // The frame's own fill and border go under its children.
     const shapes = paint(el, node, box.w, box.h, ctx);
-    const inner: Json[] = shapes.length ? [{ ...baseLayer({ ...node, name: `${name} 배경` }, 4, { x: m, y: m, w: box.w, h: box.h }, 1, null, ctx, ind()), shapes }] : [];
+    const inner: Json[] = shapes.length
+      ? [{ ...baseLayer({ ...node, name: `${name} 배경` }, 4, { x: m, y: m, w: box.w, h: box.h }, 1, null, ctx, ind()), shapes }]
+      : [];
     for (const child of children) {
       const cel = el.querySelector<HTMLElement>(`:scope > [data-node-id="${CSS.escape(child.id)}"]`);
       if (!cel || cel.offsetParent === null) continue;
       // offsetLeft/Top start at the padding edge; the precomp starts at the border edge.
-      inner.push(...(await layersFor(child, cel, { x: cel.offsetLeft + el.clientLeft + m, y: cel.offsetTop + el.clientTop + m, w: cel.offsetWidth, h: cel.offsetHeight }, ctx, ind)));
+      inner.push(
+        ...(await layersFor(
+          child,
+          cel,
+          { x: cel.offsetLeft + el.clientLeft + m, y: cel.offsetTop + el.clientTop + m, w: cel.offsetWidth, h: cel.offsetHeight },
+          ctx,
+          ind,
+        )),
+      );
     }
     // Lottie draws the first layer on top; the design draws later children on top.
     const id = ctx.nextAsset();
@@ -457,12 +610,29 @@ async function layersFor(node: DesignNode, el: HTMLElement, box: Box, ctx: Ctx, 
         const source = await loadImage(src);
         const sw = (source as HTMLImageElement).naturalWidth ?? (source as ImageBitmap).width;
         const sh = (source as HTMLImageElement).naturalHeight ?? (source as ImageBitmap).height;
-        data = rasterFit(source, sw, sh, box.w, box.h, img ? getComputedStyle(img).objectFit : 'cover', radiusOf(cs, box.w, box.h, name, () => {}));
+        data = rasterFit(
+          source,
+          sw,
+          sh,
+          box.w,
+          box.h,
+          img ? getComputedStyle(img).objectFit : 'cover',
+          radiusOf(cs, box.w, box.h, name, () => {}),
+        );
         if (/^data:image\/(gif|apng|webp)/i.test(src) || /\.(gif|apng)(\?|$)/i.test(src)) ctx.warn(`${name}: 움직이는 이미지는 첫 프레임만 들어갑니다`);
       }
     } else if (node.type === 'video') {
       const v = el.querySelector('video');
-      if (v && v.readyState >= 2) data = rasterFit(v, v.videoWidth, v.videoHeight, box.w, box.h, getComputedStyle(v).objectFit, radiusOf(cs, box.w, box.h, name, () => {}));
+      if (v && v.readyState >= 2)
+        data = rasterFit(
+          v,
+          v.videoWidth,
+          v.videoHeight,
+          box.w,
+          box.h,
+          getComputedStyle(v).objectFit,
+          radiusOf(cs, box.w, box.h, name, () => {}),
+        );
       ctx.warn(`${name}: 비디오는 지금 보이는 한 장면으로 들어갑니다`);
     } else if (node.type === 'rive') {
       const c = el.querySelector('canvas');
@@ -478,7 +648,15 @@ async function layersFor(node: DesignNode, el: HTMLElement, box: Box, ctx: Ctx, 
         copy.setAttribute('height', String(box.h));
         copy.removeAttribute('style');
         const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
-        data = rasterFit(await loadImage(url), box.w, box.h, box.w, box.h, 'fill', radiusOf(cs, box.w, box.h, name, () => {}));
+        data = rasterFit(
+          await loadImage(url),
+          box.w,
+          box.h,
+          box.w,
+          box.h,
+          'fill',
+          radiusOf(cs, box.w, box.h, name, () => {}),
+        );
       }
       ctx.warn(`${name}: Lottie는 지금 보이는 한 장면으로 들어갑니다`);
     }
@@ -492,7 +670,8 @@ async function layersFor(node: DesignNode, el: HTMLElement, box: Box, ctx: Ctx, 
 
 /** The length the motion of `node` and its layers needs, in ms. */
 export function motionLength(node: DesignNode): number {
-  let end = 0, cycleEnd = 0;
+  let end = 0,
+    cycleEnd = 0;
   const visit = (n: DesignNode) => {
     if (n.hidden) return;
     const m = motionOf(n, () => {});
@@ -521,11 +700,22 @@ export async function frameToLottie(node: DesignNode, options: LottieOptions): P
   let layerId = 0;
   const ctx: Ctx = { fps, frames, assets: [], warn: (m) => warnings.add(m), nextAsset: () => `a${assetId++}` };
   await document.fonts?.ready;
-  const w = el.offsetWidth, h = el.offsetHeight;
+  const w = el.offsetWidth,
+    h = el.offsetHeight;
   const layers = await layersFor(node, el, { x: 0, y: 0, w, h }, ctx, () => ++layerId, true);
   const built: LottieJson = {
-    v: '5.12.0', fr: fps, ip: 0, op: frames, w: Math.round(w), h: Math.round(h), nm: node.name ?? node.id, ddd: 0,
-    assets: ctx.assets, layers, markers: [], meta: { g: 'Michelangelo' },
+    v: '5.12.0',
+    fr: fps,
+    ip: 0,
+    op: frames,
+    w: Math.round(w),
+    h: Math.round(h),
+    nm: node.name ?? node.id,
+    ddd: 0,
+    assets: ctx.assets,
+    layers,
+    markers: [],
+    meta: { g: 'Michelangelo' },
   };
   // Players change the data they are given; a plain copy shares no objects between layers.
   const json: LottieJson = JSON.parse(JSON.stringify(built));
