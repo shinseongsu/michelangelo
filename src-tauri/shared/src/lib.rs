@@ -7,18 +7,18 @@ use std::path::{Path, PathBuf};
 
 pub mod recent;
 
-/// The design format guide agents read. The app refreshes the workspace copy when it differs.
-pub const GUIDE: &str = include_str!("../../../AGENTS.md");
-pub const CLAUDE_MD: &str = include_str!("../../../CLAUDE.md");
+/// The design format guide agents read. The app writes it to `.michelangelo/guide.md` in each project.
+pub const GUIDE: &str = include_str!("../../../guide/design-guide.md");
+/// Where the guide is written in a project, relative to it. The app owns this file and refreshes it.
+pub const GUIDE_FILE: &str = ".michelangelo/guide.md";
+/// The short `AGENTS.md` written only into a project that has none; an existing one is never touched.
+pub const AGENTS_POINTER: &str = "# Michelangelo design project\n\nThe rules for writing `design/page.json` are in `.michelangelo/guide.md`. The Michelangelo MCP server's `get_guide` tool returns the same text. The app keeps that file up to date.\n";
 /// The starter design.
 pub const TEMPLATE: &str = include_str!("../../../design/page.json");
 
 /// Blank starters offered on the start screen (`sample` is `TEMPLATE`).
 pub const BLANK_WEB: &str = include_str!("../../../design/templates/blank-web.json");
 pub const BLANK_MOBILE: &str = include_str!("../../../design/templates/blank-mobile.json");
-
-/// Files the app seeds into a new workspace, relative to it.
-pub const TEMPLATES: [(&str, &str); 3] = [("AGENTS.md", GUIDE), ("CLAUDE.md", CLAUDE_MD), ("design/page.json", TEMPLATE)];
 
 /// The folder named by `MICHELANGELO_DIR`, else `CANVAS_DIR`, when one is set.
 pub fn env_workspace() -> Option<PathBuf> {
@@ -63,26 +63,34 @@ pub fn design_file(workspace: &Path) -> PathBuf {
     workspace.join("design").join("page.json")
 }
 
-/// Creates the folder agents work in without touching files that already exist, and makes sure
-/// agents see the format this version of the app reads (an older guide is kept as `AGENTS.md.bak`).
+/// Gets a project ready to open without changing the person's own files: a missing design file is
+/// created from the template, the guide goes to `.michelangelo/guide.md` (rewritten when this app's
+/// guide differs), and `AGENTS.md` is written only when the project has none.
 pub fn seed_app(workspace: &Path) -> io::Result<()> {
-    fs::create_dir_all(workspace.join("design"))?;
-    for (name, contents) in TEMPLATES {
-        let target = workspace.join(name);
-        if !target.exists() {
-            fs::write(&target, contents)?;
-        }
+    let file = design_file(workspace);
+    if !file.exists() {
+        fs::create_dir_all(workspace.join("design"))?;
+        fs::write(&file, TEMPLATE)?;
     }
-    let guide = workspace.join("AGENTS.md");
-    let existing = fs::read_to_string(&guide)?;
-    if existing != GUIDE {
-        fs::write(workspace.join("AGENTS.md.bak"), existing)?;
-        fs::write(&guide, GUIDE)?;
+    seed_guide(workspace)
+}
+
+/// Writes `.michelangelo/guide.md` when it is missing or out of date, and a short `AGENTS.md` that
+/// points to it only when the project has no `AGENTS.md`.
+pub fn seed_guide(workspace: &Path) -> io::Result<()> {
+    let guide = workspace.join(GUIDE_FILE);
+    if fs::read_to_string(&guide).ok().as_deref() != Some(GUIDE) {
+        fs::create_dir_all(guide.parent().expect("guide dir"))?;
+        atomic_write(&guide, GUIDE)?;
+    }
+    let agents = workspace.join("AGENTS.md");
+    if !agents.exists() {
+        fs::write(agents, AGENTS_POINTER)?;
     }
     Ok(())
 }
 
-/// What the MCP server needs before its first read: a design file and, if missing, the guide.
+/// What the MCP server needs before its first read: a design file. A new project also gets the guide.
 pub fn seed_mcp(workspace: &Path) -> io::Result<()> {
     let file = design_file(workspace);
     if file.exists() {
@@ -90,11 +98,7 @@ pub fn seed_mcp(workspace: &Path) -> io::Result<()> {
     }
     fs::create_dir_all(file.parent().expect("design dir"))?;
     fs::write(&file, TEMPLATE)?;
-    let guide = workspace.join("AGENTS.md");
-    if !guide.exists() {
-        fs::write(guide, GUIDE)?;
-    }
-    Ok(())
+    seed_guide(workspace)
 }
 
 /// Writes through a temporary file and a rename, so readers never see a half-written file.
@@ -121,29 +125,30 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let ws = dir.path().join("ws");
         seed_app(&ws).unwrap();
-        assert_eq!(fs::read_to_string(ws.join("AGENTS.md")).unwrap(), GUIDE);
-        assert_eq!(fs::read_to_string(ws.join("CLAUDE.md")).unwrap(), CLAUDE_MD);
+        assert_eq!(fs::read_to_string(ws.join(GUIDE_FILE)).unwrap(), GUIDE);
+        assert_eq!(fs::read_to_string(ws.join("AGENTS.md")).unwrap(), AGENTS_POINTER);
         assert_eq!(fs::read_to_string(design_file(&ws)).unwrap(), TEMPLATE);
         assert!(!ws.join("AGENTS.md.bak").exists());
+        assert!(!ws.join("CLAUDE.md").exists());
     }
 
     #[test]
-    fn keeps_existing_design_and_refreshes_old_guide() {
+    fn never_touches_the_projects_own_files() {
         let dir = tempfile::tempdir().unwrap();
         let ws = dir.path();
         fs::create_dir_all(ws.join("design")).unwrap();
         fs::write(design_file(ws), "{\"mine\":true}").unwrap();
-        fs::write(ws.join("AGENTS.md"), "old guide").unwrap();
-        fs::write(ws.join("CLAUDE.md"), "custom").unwrap();
+        fs::write(ws.join("AGENTS.md"), "my own rules").unwrap();
+        fs::create_dir_all(ws.join(".michelangelo")).unwrap();
+        fs::write(ws.join(GUIDE_FILE), "old guide").unwrap();
         seed_app(ws).unwrap();
         assert_eq!(fs::read_to_string(design_file(ws)).unwrap(), "{\"mine\":true}");
-        assert_eq!(fs::read_to_string(ws.join("CLAUDE.md")).unwrap(), "custom");
-        assert_eq!(fs::read_to_string(ws.join("AGENTS.md")).unwrap(), GUIDE);
-        assert_eq!(fs::read_to_string(ws.join("AGENTS.md.bak")).unwrap(), "old guide");
-        // A second run with the current guide leaves the backup alone.
-        fs::write(ws.join("AGENTS.md.bak"), "kept").unwrap();
+        assert_eq!(fs::read_to_string(ws.join("AGENTS.md")).unwrap(), "my own rules");
+        assert_eq!(fs::read_to_string(ws.join(GUIDE_FILE)).unwrap(), GUIDE, "an old guide is refreshed");
+        assert!(!ws.join("AGENTS.md.bak").exists());
+        assert!(!ws.join("CLAUDE.md").exists());
         seed_app(ws).unwrap();
-        assert_eq!(fs::read_to_string(ws.join("AGENTS.md.bak")).unwrap(), "kept");
+        assert_eq!(fs::read_to_string(ws.join("AGENTS.md")).unwrap(), "my own rules");
     }
 
     #[test]
@@ -152,12 +157,14 @@ mod tests {
         let ws = dir.path();
         seed_mcp(ws).unwrap();
         assert_eq!(fs::read_to_string(design_file(ws)).unwrap(), TEMPLATE);
-        assert_eq!(fs::read_to_string(ws.join("AGENTS.md")).unwrap(), GUIDE);
+        assert_eq!(fs::read_to_string(ws.join(GUIDE_FILE)).unwrap(), GUIDE);
+        assert_eq!(fs::read_to_string(ws.join("AGENTS.md")).unwrap(), AGENTS_POINTER);
         fs::write(design_file(ws), "x").unwrap();
         fs::write(ws.join("AGENTS.md"), "mine").unwrap();
         seed_mcp(ws).unwrap();
         assert_eq!(fs::read_to_string(design_file(ws)).unwrap(), "x");
         assert_eq!(fs::read_to_string(ws.join("AGENTS.md")).unwrap(), "mine");
+        assert!(!ws.join("CLAUDE.md").exists());
     }
 
     #[test]
@@ -196,7 +203,9 @@ mod tests {
         let ws = dir.path().join("new");
         create_workspace(&ws, "blank-mobile").unwrap();
         assert_eq!(fs::read_to_string(design_file(&ws)).unwrap(), BLANK_MOBILE);
-        assert_eq!(fs::read_to_string(ws.join("AGENTS.md")).unwrap(), GUIDE);
+        assert_eq!(fs::read_to_string(ws.join(GUIDE_FILE)).unwrap(), GUIDE);
+        assert_eq!(fs::read_to_string(ws.join("AGENTS.md")).unwrap(), AGENTS_POINTER);
+        assert!(!ws.join("CLAUDE.md").exists());
         assert!(create_workspace(&ws, "blank-web").is_err());
         assert!(create_workspace(&dir.path().join("x"), "nope").is_err());
     }

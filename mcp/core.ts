@@ -11,7 +11,7 @@ import { exportHtml } from '../src/render';
 export interface ToolContext {
   /** Absolute path of design/page.json, shown by get_outline. */
   designFile: string;
-  /** The design format guide (AGENTS.md). */
+  /** The design format guide (guide/design-guide.md). */
   guide: string;
   /** Absolute path export_html writes to, resolved by the host from `path` against the workspace. */
   exportFile?: string;

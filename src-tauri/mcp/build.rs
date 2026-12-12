@@ -7,7 +7,7 @@ use std::process::Command;
 fn main() {
     let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..").canonicalize().unwrap();
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("core.js");
-    for path in ["src", "mcp/core.ts", "mcp/core-entry.ts", "AGENTS.md", "CLAUDE.md", "design/page.json"] {
+    for path in ["src", "mcp/core.ts", "mcp/core-entry.ts", "guide/design-guide.md", "design/page.json"] {
         println!("cargo:rerun-if-changed={}", root.join(path).display());
     }
     let esbuild = root.join("node_modules/esbuild/bin/esbuild");

@@ -134,7 +134,7 @@ mod tests {
 
         let outline = server.call("get_outline", &json!({ "maxDepth": 1 }));
         assert!(!outline.is_error && outline.text.contains("home"), "{}", outline.text);
-        assert!(ws.join("AGENTS.md").exists());
+        assert!(ws.join(".michelangelo/guide.md").exists());
 
         let added = server.call("add_layers", &json!({ "parentId": "hero", "layers": [{ "type": "text", "x": 0, "y": 0, "width": 10, "height": 10, "text": "Hi" }] }));
         assert!(!added.is_error, "{}", added.text);
