@@ -4,6 +4,8 @@ To add or change what appears on the canvas, edit `design/page.json`. The runnin
 
 Each top-level `frame` is one page of the site, except main components and overlays. The first visible page is the home page.
 
+This guide is long. Through MCP, `get_guide({ section: "list" })` lists its headings (and those of the project's guidelines), and `get_guide({ section: "Review notes" })` returns one section with its sub-sections.
+
 ## Format
 
 ```json
@@ -33,8 +35,11 @@ Each node:
 | `appear` | object | `{ "trigger": "load", "preset": "slideUp" }`; the values are the starting state. See Interactions and motion |
 | `position`, `pin` | string, object | `sticky`, `fixed`, `absolute`, or `relative` instead of the automatic position; see Interactions and motion |
 | `alt` | string | Text alternative of an `image` for screen readers; `""` marks a decorative image. Without it the export reads the layer name. See Checks |
+| `ariaLabel` | string | What a screen reader says for a link or button that shows only an icon; exported as `aria-label`. See Checks |
+| `lint` | object | Rule settings for this layer and everything inside it, such as `{ "token-color": "off" }`. See Checks and Text lint |
 | `pattern` | string | Screen pattern of a frame, such as `step` or `list`, for the pattern rules in `design/check-rules.json`. See Checks |
 | `generated` | string | Set by the editor and the MCP tools on a frame they made from the design system (`token-palette`, `component-spec`); not a site page. See Generated frames |
+| `generatedFrom`, `generatedHash` | string | On a spec sheet: the main component it shows and a hash of the sheet as it was made. See Generated frames |
 
 ## Video, Lottie, and Rive
 
@@ -345,12 +350,17 @@ Three checks read the design and say what to change, like a linter. The MCP tool
 - `nodeId` is the layer as the canvas names it (`<instance id>::<layer id>` inside an instance); `context` names the breakpoint or variant whose override holds the value. `path` and `fix.pointer` say where the value is written in the file.
 - `fixable: true` means the fix keeps the look (a token with the same value) or follows a rule the project wrote, so `fix_issues` applies it without keys. Other findings may still carry a `fix` (a close token, a darker text color, the layer name as `alt`); apply those by giving their `key` to `fix_issues`. `dryRun: true` lists the changes without saving. Keys change when the file changes, so check again before fixing.
 - Both tools take `page` (a canvas page id) and `limit` (default 50 findings; the summary counts all).
+- A layer can turn a rule off for itself and everything inside it with `"lint": { "token-color": "off" }` (or set another severity, `"warn"`). It works for every rule of the three checks, like an inline ESLint comment. A setting on a layer inside a main component holds for every instance; one on an instance holds for that instance only; the innermost setting wins. The report counts the findings turned off this way as `ignoredByLayer`. In the editor, 끄기 next to a finding sets it (on the instance, for a layer inside one), and the layer's 접근성·점검 section turns it back on. Turn a rule off only for a deliberate exception, and say why in a note.
 
 **Design (`check_design`).** Hand-written colors (also inside `border`, `boxShadow`, and gradients), corner radii, spacing (`style` padding, margin, and gap, and `layout` gap and padding), and font sizes are compared with the document's tokens. The same value suggests the token (fixable); a close one (a color difference people barely see, or a number within 10%) is listed as `info`. A `layout` number is bound by a binding of the same name in `style`, as described under Design values and themes. The report also has `coverage`, the share of these values bound to tokens for the document and each canvas page, and `candidates`, values used often without a token.
 
+It also finds **layers copied from a component** (`component-detached`): a plain frame with the same layer structure as a main component (layer types and nesting; a nested instance must use the same component) that also has the component's name (ignoring trailing numbers and "copy") or mostly the same styles (at least 80% of at least three compared values) and size. Such a copy no longer follows the component. Its `fix` replaces the frame with an instance of that component, in the same place and size, showing the variant it looks most like, with its own copy and different styles as `overrides` (and root styles as the instance's `style`). The fix changes the file's structure, so apply it with its `key` after looking.
+
 A `number` token may say what it is for with `"use": "radius"`, `"spacing"`, or `"fontSize"` (or a list). Without `use`, words in its id or name decide (`radius`, `space`, `gap`, `font`, `text`, …); a token with none of them is compared with all three.
 
-**Accessibility (`check_accessibility`).** Text contrast follows WCAG 2.x: 4.5:1, or 3:1 for text of 24px and up or bold text of 18.66px and up. It is computed for the light theme and, when tokens have `dark` values, the dark theme (with `tokenCollections`, every combination of the modes of collections that hold color tokens, such as `dark · b`), against the backgrounds of the layer's frames and of shapes drawn under it. Text on an image or gradient, outlined text, and text with a shadow are counted as `unknown` for a person to look at. Layers that can be pressed (`link`, `press`, `cursor: pointer`, or tap/press interactions) must be at least 24px on their shorter side and should be 44px. Images need `alt`. Button components (named button, btn, cta, 버튼, or pressable) should have a pressed variant (or `press`) and a disabled variant. Whether copy breaks at larger font sizes is measured on the rendered canvas by the 문구 tab, not by this tool.
+**Accessibility (`check_accessibility`).** Text contrast follows WCAG 2.x: 4.5:1, or 3:1 for text of 24px and up or bold text of 18.66px and up. It is computed for the light theme and, when tokens have `dark` values, the dark theme (with `tokenCollections`, every combination of the modes of collections that hold color tokens, such as `dark · b`), against the backgrounds of the layer's frames and of shapes drawn under it. Text on an image or gradient, outlined text, and text with a shadow are counted as `unknown` for a person to look at. Layers that can be pressed (`link`, `press`, `cursor: pointer`, or tap/press interactions) must be at least 24px on their shorter side and should be 44px. Images need `alt`. A pressable layer with no visible copy, no image with `alt`, and no `ariaLabel` inside it (an icon-only link or button) has no name a screen reader can read (`pressable-name`, an error); its fix suggests the layer name as `ariaLabel`. Button components (named button, btn, cta, 버튼, or pressable) should have a pressed variant (or `press`) and a disabled variant. Whether copy breaks at larger font sizes is measured on the rendered canvas by the 문구 tab, not by this tool.
+
+**Exported site (`check_site`).** `check_site` runs axe-core (the open-source accessibility engine, used unchanged) with the WCAG 2.0–2.2 A and AA rules on the exported HTML, page by page, and maps each problem back to its layer through the export's `data-id`: `violations` (`rule`, `impact`, `help`, `helpUrl`, and `nodes` with `nodeId`, `page`, `html`, `summary`), `incomplete` (what axe-core could not decide, such as contrast over an image), and counts per page. Motion is stopped first, so layers are checked at rest. axe-core needs a browser that lays the page out, so the Michelangelo app runs it in its own window: the app must be open on the same project folder. Without it the tool fails after a few seconds and checks nothing; use `check_accessibility`, which needs no app. A large site takes a while (about 90 seconds for 450 pages); `page` checks one page, and `timeoutSeconds` (default 600) is how long to wait. The 접근성 tab of the editor's 점검 panel runs the same check with 사이트 점검.
 
 **Writing (`check_writing`).** Text layers and `text` in overrides are checked against the rules file: the `dictionary`, sentence `ending` (`haeyo` for 해요체, `hamnida` for 합니다체, with automatic rewrites for common endings), no period at the end of a title or button label (`no-title-period`), and no double spaces between words (`no-double-space`). A text counts as a title when its layer is named title, heading, or 제목, or its font is at least `titleMinFontSize`; as a label when named button, label, tab, chip, or 버튼; copy of several sentences or over 40 characters is body text.
 
@@ -374,7 +384,7 @@ Rules live in `design/check-rules.json` next to the design. Every part is option
 }
 ```
 
-- Rules and defaults: `token-color`, `token-radius`, `token-spacing`, `token-font-size`, and `pattern-primary-action` (`warn`); `contrast` (`error`); `touch-target-min` (`["error", 24]`); `touch-target` (`["warn", 44]`); `image-alt` and `button-states` (`warn`); `dictionary`, `no-title-period`, and `no-double-space` (`warn`); `ending` (`off` until the project picks a style).
+- Rules and defaults: `token-color`, `token-radius`, `token-spacing`, `token-font-size`, `pattern-primary-action`, and `component-detached` (`warn`); `contrast` and `pressable-name` (`error`); `touch-target-min` (`["error", 24]`); `touch-target` (`["warn", 44]`); `image-alt` and `button-states` (`warn`); `dictionary`, `no-title-period`, and `no-double-space` (`warn`); `ending` (`off` until the project picks a style).
 - A dictionary entry's `auto: false` makes its fix a suggestion that is not applied on its own; `where` limits it to `title`, `label`, or `body` copy.
 - `patterns` gives each screen pattern its rule: a frame with `"pattern": "step"` must have its primary action (a layer or instance whose name, id, component, or variant value contains a word from `primaryActionNames`) at the `bottom` (or `top`): last in a column stack, pinned to that side, or in the lowest (highest) quarter of the frame.
 - `skipPages` lists canvas pages (ids or names) the checks leave out, such as story or reference pages.
@@ -382,7 +392,7 @@ Rules live in `design/check-rules.json` next to the design. Every part is option
 
 ### Guidelines file
 
-`design/guidelines.md` holds the project's own design guidelines in plain Markdown: brand, voice and tone, spacing principles, and screen patterns with the reasons behind them. `get_guide` returns it after this guide. Write the rules that a machine can judge into `design/check-rules.json` too, so the checks hold the design to them.
+`design/guidelines.md` holds the project's own design guidelines in plain Markdown: brand, voice and tone, spacing principles, and screen patterns with the reasons behind them. `get_guide` returns it after this guide, and `get_guide({ section })` finds its headings too. Write the rules that a machine can judge into `design/check-rules.json` too, so the checks hold the design to them.
 
 ## Review notes (메모)
 
@@ -397,8 +407,9 @@ People leave review notes on layers, and agents read and close them. Notes are t
 ```
 
 - `id`, `layer`, `author`, `text`, and `date` (ISO 8601) are strings and `resolved` is a boolean; ids are unique. `layer` is a layer id (`<instance id>::<layer id>` inside an instance), or `""` for a spot on the canvas given by `page`, `x`, and `y` (canvas coordinates). `replies` holds `{ author, text, date }`. `resolvedAt` and `resolvedBy` say when and by whom a note was closed. This is the shape the 11-22 build wrote, with those fields added.
-- `get_notes` lists the open notes (`status: "all"` or `"resolved"` for others, `page` for one canvas page) with the layer's name and page. Handle each open note, then call `resolve_note` with `reply`, one line saying what you changed. `add_note` leaves a note, for example a question for the person.
-- The editor shows notes as numbered pins on the canvas and in the 메모 panel, where people add, close, and reopen them.
+- A note may have `context`, the id of a breakpoint or variant: the note is about the layer in that state (at that width, or in that variant). `get_notes` adds `contextKind` (`breakpoint` or `variant`) and `contextName` ("Phone 390", "Button · Size=Large"); the editor opens the layer in that state and puts the pin on that view. `add_note` takes `context`; a note left in the editor while a breakpoint or variant is being edited gets it.
+- `get_notes` lists the open notes (`status: "all"` or `"resolved"` for others, `page` for one canvas page) with the layer's name and page. Handle each open note, then call `resolve_note` with `reply`, one line saying what you changed. `add_note` leaves a note, for example a question for the person. `reply_note({ id, text })` answers without closing the note, for a question or "I will do it this way?"; the person sees it as a reply.
+- The editor shows notes as numbered pins on the canvas and in the 메모 panel, where people add, answer, close, and reopen them. A note or reply written from outside the editor (through MCP, or another copy of the file) while it is open shows in the top bar, as a 새 count on the 메모 button until the panel opens, and on the app's Dock icon.
 
 ## Design system tools
 
@@ -406,11 +417,16 @@ People leave review notes on layers, and agents read and close them. Notes are t
 - With `values`, `find_usages` fills the properties you leave out with the main's own values; add `partial: true` to match every variant that has the values you give, whatever its other properties.
 - `find_unused` lists tokens nothing uses, main components without instances, and variants no instance shows, hovers to, or reaches through its interactions.
 - `rename_token` changes a token's id (and `name`) and every `var(--token-<id>)` in the document; `dryRun: true` lists the changes first. Do not rename tokens by editing their id alone.
-- `get_component_spec` returns a main component's spec as JSON (or `format: "markdown"`): `variantAxes`, `variants` with what each changes, `properties` with defaults, `slots`, `parts`, `tokens` with the parts and properties bound to them, `handWritten` values, `size`, `layout`, `states` (pressed, disabled, hover, focus, selected, loading, from variant values and the main's `press` and `hoverVariant`), `behavior`, and `usage`. Use it when turning a component into code.
+- `get_component_spec` returns a main component's spec as JSON (or `format: "markdown"` or `"yaml"`): `variantAxes`, `variants` with what each changes, `properties` with defaults, `slots`, `parts`, `tokens` with the parts and properties bound to them, `handWritten` values, `size`, `layout`, `states` (pressed, disabled, hover, focus, selected, loading, from variant values and the main's `press` and `hoverVariant`), `checklist`, `behavior`, and `usage`. Use it when turning a component into code.
+- The `checklist` holds four items, each `{ id, label, status, detail }` with `status` `ok`, `warn`, `fail`, `unknown` (a person must look), or `n/a`: `contrast` (text contrast in the main and every variant but disabled ones, WCAG AA), `touch-target` (the shorter side of a pressable component against 24px and 44px), `states` (pressed and disabled states of a pressable component), and `tokens` (how many of its colors, radii, spacing, and font sizes use tokens). It uses the default thresholds, not `design/check-rules.json`, so it reads the same everywhere.
+- `report_design_system` sums up the design system in one answer: tokens (total, by kind, used, unused), main components (used, unused, unused variants, and layers copied from a component), token coverage of the whole design, the error, warning, and info counts of the three checks, and open notes. `format: "text"` gives a few lines. It runs every check, so call it when you need the whole picture, not after each edit.
+- `find_external_usages({ folder, token | component })` looks for this design's token (by id) or main component (by id, else by name) in other design projects on the same computer: the `design/page.json` files inside `folder` (an absolute path the person gave), a few levels deep. It reads nothing outside that folder and does not follow symbolic links. Each file says whether it defines the token or component, whether the value (or the component's layer structure) is the same, and where it is used.
 
 ### Generated frames
 
 `make_token_palette` puts a frame showing every token on the canvas (id `token-palette`), and `make_spec_sheet` a spec sheet for one main component (id `spec-<component id>`) with each variant as an instance. Running them again replaces the frame in place, keeping its position. Such a top-level frame has `"generated": "token-palette"` or `"generated": "component-spec"`: it is drawn on the canvas but is not a site page, and the checks and `find_usages` leave it out. Do not edit a generated frame by hand; make it again instead.
+
+A spec sheet also has `generatedFrom` (its main component) and `generatedHash` (a hash of the sheet as made, without its canvas position). When the main component, the components it uses, or the design values change, the sheet is made again on its own: by the MCP edit tool that made the change (its answer says so) and by the editor after an edit. A sheet a person changed since it was made (its content no longer matches `generatedHash`) is never overwritten; the answer or the editor's top bar names it instead, and `make_spec_sheet` makes it again on request. Sheets made before this had no hash and are left alone until they are made again.
 
 ## Versions and review (기록·검토)
 
