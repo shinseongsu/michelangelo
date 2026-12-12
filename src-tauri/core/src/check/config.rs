@@ -50,7 +50,7 @@ const fn rule(id: &'static str, kind: Kind, severity: Severity, value: RuleValue
     RuleInfo { id, kind, severity, value, label }
 }
 
-pub const RULES: [RuleInfo; 16] = [
+pub const RULES: [RuleInfo; 18] = [
     rule("token-color", Kind::Design, Severity::Warn, RuleValue::None, "색을 직접 쓰지 않고 색 토큰 쓰기"),
     rule("token-radius", Kind::Design, Severity::Warn, RuleValue::None, "모서리 값에 토큰 쓰기"),
     rule("token-spacing", Kind::Design, Severity::Warn, RuleValue::None, "간격·여백에 토큰 쓰기"),
@@ -62,6 +62,8 @@ pub const RULES: [RuleInfo; 16] = [
     rule("touch-target", Kind::Accessibility, Severity::Warn, RuleValue::Num(44.0), "누르는 영역 권장 크기 (px)"),
     rule("image-alt", Kind::Accessibility, Severity::Warn, RuleValue::None, "이미지 대체 텍스트(alt)"),
     rule("pressable-name", Kind::Accessibility, Severity::Error, RuleValue::None, "아이콘만 있는 링크·버튼의 이름(ariaLabel)"),
+    rule("text-scale-fixed", Kind::Accessibility, Severity::Info, RuleValue::None, "글자 배율 모드에서 커지지 않는 글자"),
+    rule("large-text-clip", Kind::Accessibility, Severity::Warn, RuleValue::None, "큰 글씨 모드에서 잘릴 것 같은 글자(추정)"),
     rule("button-states", Kind::Accessibility, Severity::Warn, RuleValue::None, "버튼 컴포넌트의 눌림·비활성 상태"),
     rule("dictionary", Kind::Writing, Severity::Warn, RuleValue::None, "바꿀 말 사전"),
     rule("ending", Kind::Writing, Severity::Off, RuleValue::Str("haeyo"), "문장 끝맺음 (haeyo: 해요체, hamnida: 합니다체)"),

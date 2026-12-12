@@ -10,7 +10,11 @@
 //! `michelangelo-shared`); [`History`] is what the MCP tools need of it, so this crate stays free
 //! of the file system.
 
+pub mod branch;
 pub mod diff;
+pub mod flow;
+pub mod image;
+pub mod requests;
 pub mod tools;
 
 use serde_json::{Map, Value};
@@ -40,7 +44,7 @@ pub fn fnv(s: &str) -> String {
 }
 
 /// Fields of a frame that do not change how it looks: where it sits on the canvas and its review marks.
-const NOT_CONTENT: [&str; 6] = ["x", "y", "page", "status", "readyHash", "readyAt"];
+const NOT_CONTENT: [&str; 7] = ["x", "y", "page", "status", "readyHash", "readyAt", "readyBy"];
 
 pub(crate) fn components_used<'a>(node: &'a Value, out: &mut Vec<&'a str>) {
     match node {
@@ -123,7 +127,7 @@ pub fn mark(doc: &mut Value, id: &str, ready: bool, now: &str) -> Result<String,
         frame.insert("readyAt".into(), Value::String(now.into()));
         Ok(format!("검토 완료로 표시: {id}"))
     } else {
-        for k in ["status", "readyHash", "readyAt"] {
+        for k in ["status", "readyHash", "readyAt", "readyBy"] {
             frame.shift_remove(k);
         }
         Ok(format!("검토 표시를 뗌: {id}"))

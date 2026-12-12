@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub mod branches;
 pub mod designs;
 pub mod history;
 pub mod recent;

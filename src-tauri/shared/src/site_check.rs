@@ -40,10 +40,9 @@ pub fn ask(workspace: &Path, args: &Value, pickup: Duration, timeout: Duration) 
     fs::create_dir_all(dir(workspace)).map_err(|e| format!("요청 폴더를 만들 수 없습니다: {e}"))?;
     let id = new_id();
     let request = request_file(workspace, &id);
-    let mut body = json!({ "id": id });
-    if let Some(p) = args.get("page").and_then(Value::as_str) {
-        body["page"] = json!(p);
-    }
+    // The request carries the tool's arguments; `kind` says which job (the site check when left out).
+    let mut body = args.as_object().cloned().map(Value::Object).unwrap_or_else(|| json!({}));
+    body["id"] = json!(id);
     atomic_write(&request, &body.to_string()).map_err(|e| format!("요청을 쓸 수 없습니다: {e}"))?;
     let result = result_file(workspace, &id);
     let started = Instant::now();

@@ -5,6 +5,8 @@ description = "The design file format of Michelangelo: reading, validation, reso
 edition = "2021"
 
 [dependencies]
+# Reading and writing PNG pictures for diff_image (pure Rust, MIT/Apache-2.0; already used by Tauri).
+png = "0.18"
 serde = { version = "1", features = ["derive"] }
 # preserve_order: objects keep their key order, as JavaScript objects do.
 # float_roundtrip: numbers parse exactly as JavaScript's JSON.parse reads them.

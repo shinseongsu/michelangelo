@@ -122,9 +122,9 @@ pub fn defs() -> Vec<Value> {
         tool(
             "set_token",
             "토큰 만들기·고치기",
-            "Adds or changes a token. Give id; for a new one also kind (color, number in px, string) and value. collection puts it in a collection (default color). values sets other modes by name ({ \"dark\": \"#111\" }, { \"large\": 20 }); null removes a mode's own value. delete: true removes the token (check find_usages first).",
+            "Adds or changes a token. Give id; for a new one also kind (color, number in px, string) and value. collection puts it in a collection (default color). values sets other modes by name ({ \"dark\": \"#111\" }, { \"large\": 20 }); null removes a mode's own value. With extension (an extended collection's id), values are that extension's overrides of the token (null goes back to the parent's value). delete: true removes the token (check find_usages first).",
             obj(
-                json!({ "id": str_, "name": str_, "kind": { "type": "string", "enum": ["color", "number", "string"] }, "collection": str_, "value": {}, "values": { "type": "object", "additionalProperties": {} }, "delete": { "type": "boolean" } }),
+                json!({ "id": str_, "name": str_, "kind": { "type": "string", "enum": ["color", "number", "string"] }, "collection": str_, "value": {}, "values": { "type": "object", "additionalProperties": {} }, "extension": str_, "unit": { "type": "string", "enum": ["px", ""] }, "delete": { "type": "boolean" } }),
                 &["id"],
             ),
             false,
@@ -132,15 +132,18 @@ pub fn defs() -> Vec<Value> {
         tool(
             "set_collection",
             "토큰 컬렉션 만들기·고치기",
-            "Adds or changes a token collection and its modes, such as { id: \"text\", name: \"글자 배율\", modes: [\"default\", \"large\"] } or { id: \"motion\", modes: [\"default\", \"reduced\"], media: { \"reduced\": \"(prefers-reduced-motion: reduce)\" } }. The first mode is each token's value. media turns a mode on in the exported site when the query matches. Removing a mode removes its values; delete: true removes an empty collection.",
-            obj(json!({ "id": str_, "name": str_, "modes": { "type": "array", "items": str_, "minItems": 1 }, "media": { "type": "object", "additionalProperties": {} }, "delete": { "type": "boolean" } }), &["id"]),
+            "Adds or changes a token collection and its modes, such as { id: \"text\", name: \"글자 배율\", modes: [\"default\", \"large\"] } or { id: \"motion\", modes: [\"default\", \"reduced\"], media: { \"reduced\": \"(prefers-reduced-motion: reduce)\" } }. The first mode is each token's value. media turns a mode on in the exported site when the query matches. Removing a mode removes its values; delete: true removes an empty collection. extends: \"<collection id>\" makes an extended collection (as in Figma): it has that collection's modes and tokens and only overrides values (set_token with extension), picked with select_modes({ \"<extension id>\": \"<mode>\" | \"\" }). viewport: { \"base\": 0, \"md\": 768 } makes a viewport-width collection whose mode follows the frame or window width (\"breakpoints\" takes the starts from the document's breakpoint widths). fontScale: { \"default\": 1, \"large\": 1.3 } marks a 글자 배율 collection: the text checks render every mode, scaling font sizes not bound to its tokens by that factor. null removes viewport or fontScale.",
+            obj(
+                json!({ "id": str_, "name": str_, "modes": { "type": "array", "items": str_, "minItems": 1 }, "media": { "type": "object", "additionalProperties": {} }, "extends": str_, "viewport": {}, "fontScale": {}, "delete": { "type": "boolean" } }),
+                &["id"],
+            ),
             false,
         ),
         tool(
             "select_modes",
             "보이는 모드 고르기",
-            "Picks the mode the canvas, the preview, and checks show for collections, such as { \"color\": \"dark\", \"text\": \"large\" }. color is stored as theme.",
-            obj(json!({ "modes": { "type": "object", "additionalProperties": { "type": "string" } } }), &["modes"]),
+            "Picks the mode the canvas, the preview, and checks show for collections, such as { \"color\": \"dark\", \"text\": \"large\" }. color is stored as theme. An extended collection's id picks that extension for its parent (its value is a mode of the parent, or \"\"); null for a collection id takes its extension off.",
+            obj(json!({ "modes": { "type": "object", "additionalProperties": { "type": ["string", "null"] } } }), &["modes"]),
             false,
         ),
     ]

@@ -22,6 +22,7 @@ pub mod config;
 pub mod design;
 pub mod detached;
 pub mod fix;
+pub mod large_text;
 pub mod layer;
 pub mod walk;
 pub mod writing;

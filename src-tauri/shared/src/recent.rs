@@ -152,3 +152,31 @@ mod tests {
         assert_ne!(thumbnail_file(Path::new("/x/z")), name);
     }
 }
+
+/// Decodes standard base64 (with or without padding); `None` on a bad letter.
+pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::with_capacity(s.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in s.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=') {
+        let v = T.iter().position(|x| *x == c)? as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
+#[cfg(test)]
+mod base64_tests {
+    #[test]
+    fn decodes_what_it_encodes() {
+        for s in [&b""[..], b"a", b"ab", b"abc", b"\x00\xff\x10hello"] {
+            assert_eq!(super::base64_decode(&super::base64(s)).unwrap(), s);
+        }
+    }
+}

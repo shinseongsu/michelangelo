@@ -13,8 +13,11 @@ use crate::modes::{self, Collection, COLLECTIONS, COLOR, MODES};
 pub fn list(doc: &Value) -> Value {
     let empty = Map::new();
     let map = doc.as_object().unwrap_or(&empty);
+    let applied = modes::applied(map);
+    let map = &*applied;
     let shown = modes::selected(map);
     let all = modes::collections(map);
+    let extended = modes::shown_extensions(map);
     let collections: Vec<Value> = all
         .iter()
         .map(|c| {
@@ -22,6 +25,9 @@ pub fn list(doc: &Value) -> Value {
             v["shown"] = json!(shown.get(&c.id));
             if !modes::uses_modes(map) {
                 v["implicit"] = json!(true);
+            }
+            if let Some((_, e)) = extended.iter().find(|(r, _)| *r == c.id) {
+                v["shownExtension"] = json!(e);
             }
             v
         })
@@ -54,32 +60,7 @@ fn find_collection<'a>(all: &'a [Collection], id: &str) -> Result<&'a Collection
 
 /// Writes one mode's value of a token (`null` removes it, so the mode shows `value`).
 fn put_value(t: &mut Map<String, Value>, c: &Collection, mode: &str, v: &Value) {
-    if mode == c.base() {
-        if !v.is_null() {
-            t.insert("value".into(), v.clone());
-        }
-        return;
-    }
-    let in_values = t.get("values").and_then(|x| x.get(mode)).is_some();
-    if c.id == COLOR && mode == "dark" && !in_values {
-        if v.is_null() {
-            t.shift_remove("dark");
-        } else {
-            t.insert("dark".into(), v.clone());
-        }
-        return;
-    }
-    let mut values = t.get("values").and_then(Value::as_object).cloned().unwrap_or_default();
-    if v.is_null() {
-        values.shift_remove(mode);
-    } else {
-        values.insert(mode.into(), v.clone());
-    }
-    if values.is_empty() {
-        t.shift_remove("values");
-    } else {
-        t.insert("values".into(), Value::Object(values));
-    }
+    modes::put_mode_value(t, c, mode, v);
 }
 
 /// Adds or changes a token: `name`, `kind`, `collection`, `value` (first mode), and `values` by mode
@@ -88,6 +69,9 @@ pub fn set_token(doc: &mut Value, args: &Value) -> Result<String, String> {
     let id = args.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
         return Err("id는 영문·숫자·_·-로만 된 문자열이어야 합니다".into());
+    }
+    if let Some(ext) = args.get("extension").and_then(Value::as_str) {
+        return set_override(doc, &id, ext, args.get("values"));
     }
     let map = doc.as_object_mut().ok_or("문서가 객체가 아닙니다")?;
     let all = modes::collections(map);
@@ -119,6 +103,15 @@ pub fn set_token(doc: &mut Value, args: &Value) -> Result<String, String> {
         if let Some(v) = args.get(k).filter(|v| !v.is_null()) {
             t.insert(k.into(), v.clone());
         }
+    }
+    match args.get("unit").and_then(Value::as_str) {
+        Some("") => {
+            t.insert("unit".into(), json!(""));
+        }
+        Some(_) => {
+            t.shift_remove("unit");
+        }
+        None => {}
     }
     if let Some(c) = args.get("collection").and_then(Value::as_str) {
         let target = find_collection(&all, c)?;
@@ -156,12 +149,97 @@ pub fn set_token(doc: &mut Value, args: &Value) -> Result<String, String> {
     Ok(line)
 }
 
+/// Overrides a token's values in an extension (`values` by mode, `null` taking one back to the parent's).
+fn set_override(doc: &mut Value, id: &str, ext: &str, values: Option<&Value>) -> Result<String, String> {
+    let map = doc.as_object_mut().ok_or("문서가 객체가 아닙니다")?;
+    let all = modes::collections(map);
+    let c = all
+        .iter()
+        .find(|c| c.id == ext && c.extends.is_some())
+        .ok_or_else(|| format!("확장 컬렉션 \"{ext}\"이 없습니다. set_collection에 extends를 주어 만드세요"))?;
+    let root = modes::root_of(&all, ext);
+    let token = map
+        .get("tokens")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .find(|t| t.get("id").is_some_and(|x| x == id))
+        .ok_or_else(|| format!("토큰 \"{id}\"이 없습니다"))?;
+    if modes::collection_of(token) != root {
+        return Err(format!("{ext}은 {root} 컬렉션을 확장합니다. 토큰 {id}은 {} 컬렉션입니다", modes::collection_of(token)));
+    }
+    let values = values.and_then(Value::as_object).ok_or("values에 모드별 값을 주세요 (예: { \"light\": \"#0a7\" }; null은 덮어쓰기를 지움)")?;
+    let mut list: Vec<Value> = map.get(COLLECTIONS).and_then(Value::as_array).cloned().unwrap_or_default();
+    let entry = list.iter_mut().filter_map(Value::as_object_mut).find(|x| x.get("id").is_some_and(|i| i == ext)).ok_or("확장 컬렉션을 찾을 수 없습니다")?;
+    let mut overrides = entry.get("overrides").and_then(Value::as_object).cloned().unwrap_or_default();
+    let mut mine = overrides.get(id).and_then(Value::as_object).cloned().unwrap_or_default();
+    for (mode, v) in values {
+        if !c.modes.contains(mode) {
+            return Err(format!("{root}에 모드 \"{mode}\"이 없습니다 ({})", c.modes.join(", ")));
+        }
+        if v.is_null() {
+            mine.shift_remove(mode);
+        } else {
+            mine.insert(mode.clone(), v.clone());
+        }
+    }
+    if mine.is_empty() {
+        overrides.shift_remove(id);
+    } else {
+        overrides.insert(id.into(), Value::Object(mine));
+    }
+    entry.insert("overrides".into(), Value::Object(overrides));
+    map.insert(COLLECTIONS.into(), Value::Array(list));
+    Ok(format!("확장 {ext}에서 토큰 {id}의 값을 바꿈"))
+}
+
+/// Makes or changes an extension: a collection with `extends` that only overrides values.
+fn set_extension(doc: &mut Value, id: &str, args: &Value) -> Result<String, String> {
+    let map = doc.as_object_mut().ok_or("문서가 객체가 아닙니다")?;
+    let parent = args.get("extends").and_then(Value::as_str).unwrap_or_default();
+    let all = modes::collections(map);
+    if !all.iter().any(|c| c.id == parent) || parent == id {
+        return Err(format!("extends: 없는 컬렉션 \"{parent}\"입니다"));
+    }
+    if modes::chain(&all, parent).iter().any(|c| c.id == id) {
+        return Err("확장이 돌고 돌게 됩니다".into());
+    }
+    if map.get("tokens").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).any(|t| modes::collection_of(t) == id) {
+        return Err(format!("토큰이 {id}에 있어 확장으로 바꿀 수 없습니다"));
+    }
+    let mut list: Vec<Value> = map.get(COLLECTIONS).and_then(Value::as_array).cloned().unwrap_or_default();
+    let at = list.iter().position(|c| c.get("id").is_some_and(|x| x == id));
+    let mut c = at.and_then(|i| list[i].as_object().cloned()).unwrap_or_default();
+    c.insert("id".into(), json!(id));
+    c.insert("name".into(), args.get("name").cloned().or_else(|| c.get("name").cloned()).unwrap_or_else(|| json!(id)));
+    c.insert("extends".into(), json!(parent));
+    for k in ["modes", "media", "viewport", "fontScale"] {
+        c.shift_remove(k);
+    }
+    if !c.contains_key("overrides") {
+        c.insert("overrides".into(), json!({}));
+    }
+    match at {
+        Some(i) => list[i] = Value::Object(c),
+        None => list.push(Value::Object(c)),
+    }
+    store_collections(map, list);
+    Ok(format!("확장 컬렉션을 {}: {id} ({parent} 확장)", if at.is_some() { "고침" } else { "만듦" }))
+}
+
 /// Adds or changes a collection (`name`, `modes`, `media` by mode name, `null` removing one), or
 /// deletes it when no token is in it. Values of modes taken out are removed from every token.
 pub fn set_collection(doc: &mut Value, args: &Value) -> Result<String, String> {
     let id = args.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
+    if args.get("extends").and_then(Value::as_str).is_some() && !js::truthy(args.get("delete")) {
+        return set_extension(doc, &id, args);
+    }
     let map = doc.as_object_mut().ok_or("문서가 객체가 아닙니다")?;
     let all = modes::collections(map);
+    if all.iter().any(|c| c.extends.as_deref() == Some(id.as_str())) && js::truthy(args.get("delete")) {
+        return Err(format!("{id}을 확장한 컬렉션이 있어 지울 수 없습니다"));
+    }
     let mut list: Vec<Value> = map.get(COLLECTIONS).and_then(Value::as_array).cloned().unwrap_or_default();
     let at = list.iter().position(|c| c.get("id").is_some_and(|x| x == id.as_str()));
     let in_use =
@@ -174,6 +252,12 @@ pub fn set_collection(doc: &mut Value, args: &Value) -> Result<String, String> {
         list.remove(i);
         if let Some(m) = map.get_mut(MODES).and_then(Value::as_object_mut) {
             m.shift_remove(&id);
+        }
+        if let Some(m) = map.get_mut(modes::EXTENDED).and_then(Value::as_object_mut) {
+            m.retain(|_, v| v != id.as_str());
+            if m.is_empty() {
+                map.shift_remove(modes::EXTENDED);
+            }
         }
         store_collections(map, list);
         return Ok(format!("컬렉션을 지움: {id}"));
@@ -214,6 +298,25 @@ pub fn set_collection(doc: &mut Value, args: &Value) -> Result<String, String> {
         c.shift_remove("media");
     } else {
         c.insert("media".into(), Value::Object(media));
+    }
+    for key in ["viewport", "fontScale"] {
+        match args.get(key) {
+            None => {}
+            Some(Value::Null) => {
+                c.shift_remove(key);
+            }
+            Some(Value::String(s)) if key == "viewport" && s == "breakpoints" => {
+                c.insert(key.into(), Value::Object(modes::viewport_from_breakpoints(map, &new_modes)?));
+            }
+            Some(v) => {
+                let mut m = v.as_object().cloned().ok_or_else(|| format!("{key}: 모드 이름 → 숫자 객체여야 합니다"))?;
+                m.retain(|k, _| new_modes.contains(k));
+                c.insert(key.into(), Value::Object(m));
+            }
+        }
+        if let Some(m) = c.get_mut(key).and_then(Value::as_object_mut) {
+            m.retain(|k, _| new_modes.contains(k));
+        }
     }
     // Taking a mode out takes its values out of every token in the collection.
     if let Some(old) = &old {
@@ -277,6 +380,31 @@ pub fn select(doc: &mut Value, picks: &Map<String, Value>) -> Result<String, Str
     let all = modes::collections(map);
     let mut done = Vec::new();
     for (cid, mode) in picks {
+        if let Some(ext) = all.iter().find(|c| c.id == *cid && c.extends.is_some()) {
+            // An extension is picked for its root collection (`extended`); its mode is the root's.
+            let root = modes::root_of(&all, &ext.id);
+            let mut ex = map.get(modes::EXTENDED).and_then(Value::as_object).cloned().unwrap_or_default();
+            ex.insert(root.clone(), json!(ext.id));
+            map.insert(modes::EXTENDED.into(), Value::Object(ex));
+            done.push(format!("{root}→{}", ext.id));
+            if mode.is_null() || mode == "" {
+                continue;
+            }
+            let picks = Map::from_iter([(root, mode.clone())]);
+            done.push(select(doc, &picks)?.trim_start_matches("보이는 모드: ").to_string());
+            return Ok(format!("보이는 모드: {}", done.join(", ")));
+        }
+        if mode.is_null() {
+            // null takes the collection back to itself (no extension).
+            if let Some(m) = map.get_mut(modes::EXTENDED).and_then(Value::as_object_mut) {
+                m.shift_remove(cid);
+                if m.is_empty() {
+                    map.shift_remove(modes::EXTENDED);
+                }
+            }
+            done.push(format!("{cid}: 확장 없음"));
+            continue;
+        }
         let c = find_collection(&all, cid)?;
         let mode = mode.as_str().filter(|m| c.modes.iter().any(|x| x == m)).ok_or_else(|| format!("{cid}: {} 중 하나를 주세요", c.modes.join(", ")))?;
         if cid == COLOR {

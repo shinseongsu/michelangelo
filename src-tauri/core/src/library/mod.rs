@@ -9,6 +9,7 @@
 //! Everything here is computed when asked, from the document as saved, so a large design costs
 //! nothing until a person or an agent asks.
 
+pub mod dtcg;
 pub mod external;
 pub mod notes;
 pub mod palette;
@@ -155,6 +156,36 @@ pub fn run(doc: &Value, op: &str, args: &Value) -> Result<Value, String> {
             Ok(json!({ "frame": frame, "replaced": replaced }))
         }
         "code" => Ok(json!({ "code": crate::code::react::react_code(doc, s("id").unwrap_or_default())? })),
+        "dtcg_export" => Ok(json!({ "text": format!("{}\n", js::stringify(&dtcg::export(doc), 2)) })),
+        "dtcg_import" => {
+            let file = crate::validate::parse_json(s("text").unwrap_or_default())?;
+            let r = dtcg::import(doc, &file, args.get("replace").is_some_and(|v| v == true))?;
+            Ok(
+                json!({ "doc": r.doc, "summary": r.summary(), "added": r.added.len(), "changed": r.changed.len(), "unchanged": r.unchanged, "skipped": r.skipped }),
+            )
+        }
+        "reviews" => Ok(crate::review::requests::overview(doc, None)),
+        "review_request" => {
+            let mut d = doc.clone();
+            let line = crate::review::requests::request(&mut d, args, &notes::now_iso())?;
+            Ok(json!({ "doc": d, "message": line }))
+        }
+        "review_decide" => {
+            let mut d = doc.clone();
+            let line = crate::review::requests::decide(
+                &mut d,
+                s("id").unwrap_or_default(),
+                s("decision").unwrap_or_default(),
+                s("by").unwrap_or_default(),
+                s("comment"),
+                &notes::now_iso(),
+            )?;
+            Ok(json!({ "doc": d, "message": line }))
+        }
+        "viewport_from_breakpoints" => {
+            let modes: Vec<String> = args.get("modes").and_then(Value::as_array).into_iter().flatten().filter_map(|m| m.as_str().map(str::to_string)).collect();
+            Ok(Value::Object(crate::modes::viewport_from_breakpoints(doc.as_object().unwrap_or(&Map::new()), &modes)?))
+        }
         other => Err(format!("알 수 없는 요청: {other}")),
     }
 }

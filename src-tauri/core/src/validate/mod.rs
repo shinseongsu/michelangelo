@@ -442,6 +442,7 @@ pub fn validate_doc(value: &Value) -> Vec<String> {
     let mut errors = token_issues(doc).errors;
     errors.extend(crate::library::notes::note_errors(doc));
     errors.extend(crate::review::status_errors(doc));
+    errors.extend(crate::review::requests::errors(doc));
     errors.extend(crate::code::code_errors(doc));
     let mut v = Validator { errors, seen: HashSet::new(), page_ids: HashSet::new(), context_ids: HashSet::new(), mains: vec![], instances: vec![] };
     if doc.get("version").and_then(Value::as_f64) != Some(2.0) {

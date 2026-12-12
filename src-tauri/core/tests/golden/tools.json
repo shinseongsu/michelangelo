@@ -705,7 +705,7 @@
  {
   "name": "set_token",
   "title": "토큰 만들기·고치기",
-  "description": "Adds or changes a token. Give id; for a new one also kind (color, number in px, string) and value. collection puts it in a collection (default color). values sets other modes by name ({ \"dark\": \"#111\" }, { \"large\": 20 }); null removes a mode's own value. delete: true removes the token (check find_usages first).",
+  "description": "Adds or changes a token. Give id; for a new one also kind (color, number in px, string) and value. collection puts it in a collection (default color). values sets other modes by name ({ \"dark\": \"#111\" }, { \"large\": 20 }); null removes a mode's own value. With extension (an extended collection's id), values are that extension's overrides of the token (null goes back to the parent's value). delete: true removes the token (check find_usages first).",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -731,6 +731,16 @@
      "type": "object",
      "additionalProperties": {}
     },
+    "extension": {
+     "type": "string"
+    },
+    "unit": {
+     "type": "string",
+     "enum": [
+      "px",
+      ""
+     ]
+    },
     "delete": {
      "type": "boolean"
     }
@@ -744,7 +754,7 @@
  {
   "name": "set_collection",
   "title": "토큰 컬렉션 만들기·고치기",
-  "description": "Adds or changes a token collection and its modes, such as { id: \"text\", name: \"글자 배율\", modes: [\"default\", \"large\"] } or { id: \"motion\", modes: [\"default\", \"reduced\"], media: { \"reduced\": \"(prefers-reduced-motion: reduce)\" } }. The first mode is each token's value. media turns a mode on in the exported site when the query matches. Removing a mode removes its values; delete: true removes an empty collection.",
+  "description": "Adds or changes a token collection and its modes, such as { id: \"text\", name: \"글자 배율\", modes: [\"default\", \"large\"] } or { id: \"motion\", modes: [\"default\", \"reduced\"], media: { \"reduced\": \"(prefers-reduced-motion: reduce)\" } }. The first mode is each token's value. media turns a mode on in the exported site when the query matches. Removing a mode removes its values; delete: true removes an empty collection. extends: \"<collection id>\" makes an extended collection (as in Figma): it has that collection's modes and tokens and only overrides values (set_token with extension), picked with select_modes({ \"<extension id>\": \"<mode>\" | \"\" }). viewport: { \"base\": 0, \"md\": 768 } makes a viewport-width collection whose mode follows the frame or window width (\"breakpoints\" takes the starts from the document's breakpoint widths). fontScale: { \"default\": 1, \"large\": 1.3 } marks a 글자 배율 collection: the text checks render every mode, scaling font sizes not bound to its tokens by that factor. null removes viewport or fontScale.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -765,6 +775,11 @@
      "type": "object",
      "additionalProperties": {}
     },
+    "extends": {
+     "type": "string"
+    },
+    "viewport": {},
+    "fontScale": {},
     "delete": {
      "type": "boolean"
     }
@@ -778,14 +793,17 @@
  {
   "name": "select_modes",
   "title": "보이는 모드 고르기",
-  "description": "Picks the mode the canvas, the preview, and checks show for collections, such as { \"color\": \"dark\", \"text\": \"large\" }. color is stored as theme.",
+  "description": "Picks the mode the canvas, the preview, and checks show for collections, such as { \"color\": \"dark\", \"text\": \"large\" }. color is stored as theme. An extended collection's id picks that extension for its parent (its value is a mode of the parent, or \"\"); null for a collection id takes its extension off.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "modes": {
      "type": "object",
      "additionalProperties": {
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      }
     }
    },
@@ -899,6 +917,298 @@
    "required": [
     "id"
    ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "diff_image",
+  "title": "프레임 그림 비교",
+  "description": "Returns a PNG of one top-level frame before and after, with the changed pixels in red beside them (전 | 후 | 차이), and how many pixels changed and where. from and to are version ids from list_versions or \"current\" (to defaults to current). The pictures are drawn by the open Michelangelo app (it must be open on this project, as for check_site); the comparison follows pixelmatch (YIQ, threshold 0.1). Use it to see what an edit did to a screen.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "frame": {
+     "type": "string"
+    },
+    "from": {
+     "type": "string"
+    },
+    "to": {
+     "type": "string"
+    },
+    "threshold": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1,
+     "description": "Default 0.1; lower counts fainter changes"
+    },
+    "maxSize": {
+     "type": "integer",
+     "minimum": 64,
+     "maximum": 2048,
+     "description": "Longest side of each picture; default 800"
+    }
+   },
+   "required": [
+    "frame",
+    "from"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "list_branches",
+  "title": "브랜치 목록",
+  "description": "Lists the design's branches (design/.branches): which one is open (current; main is the design itself), each branch's id, name, who made it and when, and status (active, merged, archived).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "create_branch",
+  "title": "브랜치 만들기",
+  "description": "Makes a branch from main as it is now and opens it: design/page.json then holds the branch, so every tool and the open app edit the branch until switch_branch goes back to main. Main is kept unchanged meanwhile. Only from main.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string",
+     "description": "The person's name (or the agent's) recorded with it"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "switch_branch",
+  "title": "브랜치 바꾸기",
+  "description": "Puts away the open design (main or a branch) and opens another: id from list_branches, or \"main\".",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "merge_branch",
+  "title": "브랜치 병합",
+  "description": "Merges a branch into main, unit by unit (a top-level layer with everything in it, a token, a collection, a page, a note, a review, a top-level field) against the design the branch started from. Units only the branch changed come in; units both changed are conflicts: give resolve { \"<key>\": \"main\" | \"branch\" } for each (dryRun lists them first). Main is kept as a version first (브랜치 병합 전); afterwards main is open and the branch is marked merged. Says so when the branch's review is not approved.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "resolve": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "enum": [
+       "main",
+       "branch"
+      ]
+     }
+    },
+    "dryRun": {
+     "type": "boolean"
+    },
+    "by": {
+     "type": "string",
+     "description": "The person's name (or the agent's) recorded with it"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "update_branch",
+  "title": "브랜치를 메인에 맞추기",
+  "description": "Brings main's changes since the branch started into the branch (Figma's update from main), unit by unit; conflicts as in merge_branch, where \"branch\" keeps the branch's version.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "resolve": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string",
+      "enum": [
+       "main",
+       "branch"
+      ]
+     }
+    },
+    "dryRun": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "request_review",
+  "title": "검토 요청",
+  "description": "Asks people to review top-level frames (frames) or the open branch (branch), naming reviewers. Stored in the document's reviews with who asked and when. With id, asks again after changes were requested.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "title": {
+     "type": "string"
+    },
+    "frames": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "branch": {
+     "type": "string"
+    },
+    "reviewers": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "message": {
+     "type": "string"
+    },
+    "by": {
+     "type": "string",
+     "description": "The person's name (or the agent's) recorded with it"
+    }
+   },
+   "required": [
+    "by"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "decide_review",
+  "title": "검토 결정",
+  "description": "Records a reviewer's decision on a review request: approve, changes (asks for changes), or closed, with a comment; who and when are kept in its history. When every named reviewer approved, the review is approved and its frames are marked 검토 완료 with readyBy. Only record a person's own decision.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "decision": {
+     "type": "string",
+     "enum": [
+      "approve",
+      "changes",
+      "closed"
+     ]
+    },
+    "by": {
+     "type": "string",
+     "description": "The person's name (or the agent's) recorded with it"
+    },
+    "comment": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "decision",
+    "by"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_reviews",
+  "title": "검토 요청 목록",
+  "description": "Lists review requests with status (open, approved, changes, closed), reviewers, and the history of decisions (by, at, decision, comment); changedSinceApproval says an approved frame changed afterwards.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "status": {
+     "type": "string",
+     "enum": [
+      "open",
+      "approved",
+      "changes",
+      "closed"
+     ]
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "export_tokens",
+  "title": "토큰 DTCG로 내보내기",
+  "description": "Writes the design values as a W3C DTCG 2025.10 file: a group per collection, $type and $value in the standard shapes (color objects, dimension { value, unit: \"px\" }, aliases \"{collection.id}\"), extended collections as groups with $extends, and the other modes and this app's details under $extensions[\"app.michelangelo\"], so import_tokens brings it back unchanged. path (relative to the project, such as design/tokens.tokens.json) writes the file; without it the JSON is returned.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "import_tokens",
+  "title": "토큰 DTCG에서 가져오기",
+  "description": "Reads a DTCG file (this app's, Figma's, Tokens Studio's, Style Dictionary's) into the design values: path (relative to the project) or json. Tokens with the same id are replaced and new ones added; replace: true also removes tokens not in the file. Composite types (shadow, typography, …) are skipped with a reason. dryRun lists what would change.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "json": {},
+    "replace": {
+     "type": "boolean"
+    },
+    "dryRun": {
+     "type": "boolean"
+    }
+   },
+   "required": [],
    "additionalProperties": false
   }
  },

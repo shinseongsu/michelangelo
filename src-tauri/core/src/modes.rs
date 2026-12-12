@@ -32,13 +32,22 @@ pub const MODES: &str = "modes";
 pub const KNOWN_MEDIA: [(&str, &str); 3] =
     [("dark", "(prefers-color-scheme: dark)"), ("reduced", "(prefers-reduced-motion: reduce)"), ("more", "(prefers-contrast: more)")];
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Collection {
     pub id: String,
     pub name: String,
     pub modes: Vec<String>,
     /// Mode → media query that turns it on in the exported site.
     pub media: Vec<(String, String)>,
+    /// The collection this one extends (Figma's extended collections): it has the parent's modes
+    /// and tokens, and only `overrides` some of their values.
+    pub extends: Option<String>,
+    /// Token id → mode → value, for an extension.
+    pub overrides: Map<String, Value>,
+    /// Mode → smallest viewport width (px) it applies from, for a `viewport-width` collection.
+    pub viewport: Vec<(String, f64)>,
+    /// Mode → how much larger text is in it (1, 1.3), for a 글자 배율 collection.
+    pub font_scale: Vec<(String, f64)>,
 }
 
 impl Collection {
@@ -48,12 +57,36 @@ impl Collection {
 
     pub fn to_json(&self) -> Value {
         let media: Map<String, Value> = self.media.iter().map(|(m, q)| (m.clone(), json!(q))).collect();
-        json!({ "id": self.id, "name": self.name, "modes": self.modes, "media": media })
+        let mut v = json!({ "id": self.id, "name": self.name, "modes": self.modes, "media": media });
+        if let Some(e) = &self.extends {
+            v["extends"] = json!(e);
+            v["overrides"] = Value::Object(self.overrides.clone());
+        }
+        if !self.viewport.is_empty() {
+            v["viewport"] = Value::Object(self.viewport.iter().map(|(m, w)| (m.clone(), json!(w))).collect());
+        }
+        if !self.font_scale.is_empty() {
+            v["fontScale"] = Value::Object(self.font_scale.iter().map(|(m, w)| (m.clone(), json!(w))).collect());
+        }
+        v
+    }
+
+    /// The mode a viewport of `width` px shows: the one with the largest start at or below it.
+    pub fn mode_for_width(&self, width: f64) -> Option<&str> {
+        let mut sorted: Vec<&(String, f64)> = self.viewport.iter().collect();
+        sorted.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        sorted.iter().rev().find(|(_, w)| *w <= width).or(sorted.first()).map(|(m, _)| m.as_str())
     }
 }
 
 fn implicit_color() -> Collection {
-    Collection { id: COLOR.into(), name: "색".into(), modes: vec!["light".into(), "dark".into()], media: vec![("dark".into(), KNOWN_MEDIA[0].1.into())] }
+    Collection {
+        id: COLOR.into(),
+        name: "색".into(),
+        modes: vec!["light".into(), "dark".into()],
+        media: vec![("dark".into(), KNOWN_MEDIA[0].1.into())],
+        ..Default::default()
+    }
 }
 
 /// Whether the document uses collections and modes beyond the light/dark theme.
@@ -63,27 +96,199 @@ pub fn uses_modes(doc: &Map<String, Value>) -> bool {
 
 /// The document's collections: `color` first (implicit when not listed), then the listed ones.
 pub fn collections(doc: &Map<String, Value>) -> Vec<Collection> {
-    let listed: Vec<Collection> = doc
+    let numbers = |v: Option<&Value>| -> Vec<(String, f64)> {
+        v.and_then(Value::as_object).map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_f64()?))).collect()).unwrap_or_default()
+    };
+    let mut listed: Vec<Collection> = doc
         .get(COLLECTIONS)
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter_map(|c| {
             let id = c.get("id")?.as_str()?.to_string();
-            let modes: Vec<String> = c.get("modes")?.as_array()?.iter().filter_map(|m| m.as_str().map(str::to_string)).collect();
-            if modes.is_empty() {
+            let extends = c.get("extends").and_then(Value::as_str).map(str::to_string);
+            let modes: Vec<String> = c.get("modes").and_then(Value::as_array).into_iter().flatten().filter_map(|m| m.as_str().map(str::to_string)).collect();
+            if modes.is_empty() && extends.is_none() {
                 return None;
             }
             let media = c.get("media").and_then(Value::as_object).map(|m| m.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string()))).collect());
-            Some(Collection { name: c.get("name").and_then(Value::as_str).unwrap_or(&id).to_string(), id, modes, media: media.unwrap_or_default() })
+            Some(Collection {
+                name: c.get("name").and_then(Value::as_str).unwrap_or(&id).to_string(),
+                id,
+                modes,
+                media: media.unwrap_or_default(),
+                overrides: c.get("overrides").and_then(Value::as_object).cloned().unwrap_or_default(),
+                extends,
+                viewport: numbers(c.get("viewport")),
+                font_scale: numbers(c.get("fontScale")),
+            })
         })
         .collect();
     let mut out = Vec::new();
     if !listed.iter().any(|c| c.id == COLOR) {
         out.push(implicit_color());
     }
-    out.extend(listed);
+    // An extension has the modes (and media) of the collection at the root of its chain.
+    for i in 0..listed.len() {
+        if listed[i].extends.is_none() {
+            continue;
+        }
+        let root = chain(&out.iter().chain(listed.iter()).cloned().collect::<Vec<_>>(), &listed[i].id).last().cloned();
+        if let Some(root) = root.filter(|r| r.extends.is_none()) {
+            listed[i].modes = root.modes.clone();
+            listed[i].media = root.media.clone();
+        } else {
+            listed[i].modes.clear();
+        }
+    }
+    out.extend(listed.into_iter().filter(|c| !c.modes.is_empty()));
     out
+}
+
+/// A collection and the collections it extends, nearest first (stops at a loop or a missing parent).
+pub fn chain(all: &[Collection], id: &str) -> Vec<Collection> {
+    let mut out: Vec<Collection> = Vec::new();
+    let mut at = all.iter().find(|c| c.id == id);
+    while let Some(c) = at {
+        if out.iter().any(|x| x.id == c.id) {
+            break;
+        }
+        out.push(c.clone());
+        at = c.extends.as_deref().and_then(|p| all.iter().find(|x| x.id == p));
+    }
+    out
+}
+
+/// The collection an extension finally extends (itself when it extends nothing).
+pub fn root_of(all: &[Collection], id: &str) -> String {
+    chain(all, id).last().map(|c| c.id.clone()).unwrap_or_else(|| id.to_string())
+}
+
+/// Root key of the extension shown for a collection: `{ "<collection>": "<extension>" }`.
+pub const EXTENDED: &str = "extended";
+
+/// The extension shown for each collection that has one picked.
+pub fn shown_extensions(doc: &Map<String, Value>) -> Vec<(String, String)> {
+    let Some(picks) = doc.get(EXTENDED).and_then(Value::as_object) else { return vec![] };
+    let all = collections(doc);
+    picks
+        .iter()
+        .filter_map(|(k, v)| {
+            let e = v.as_str()?;
+            (all.iter().any(|c| c.id == e && c.extends.is_some()) && root_of(&all, e) == *k).then(|| (k.clone(), e.to_string()))
+        })
+        .collect()
+}
+
+/// Writes one mode's value into a token the way the format keeps it: the first mode in `value`,
+/// the color collection's `dark` in `dark` (unless `values` has it), other modes in `values`.
+pub fn put_mode_value(t: &mut Map<String, Value>, c: &Collection, mode: &str, v: &Value) {
+    if mode == c.base() {
+        if !v.is_null() {
+            t.insert("value".into(), v.clone());
+        }
+        return;
+    }
+    let in_values = t.get("values").and_then(|x| x.get(mode)).is_some();
+    if c.id == COLOR && mode == "dark" && !in_values {
+        if v.is_null() {
+            t.shift_remove("dark");
+        } else {
+            t.insert("dark".into(), v.clone());
+        }
+        return;
+    }
+    let mut values = t.get("values").and_then(Value::as_object).cloned().unwrap_or_default();
+    if v.is_null() {
+        values.shift_remove(mode);
+    } else {
+        values.insert(mode.into(), v.clone());
+    }
+    if values.is_empty() {
+        t.shift_remove("values");
+    } else {
+        t.insert("values".into(), Value::Object(values));
+    }
+}
+
+/// The tokens with an extension's overrides written in (its whole chain, the root's parent values first).
+pub fn tokens_with_extension(doc: &Map<String, Value>, extension: &str) -> Vec<Value> {
+    let all = collections(doc);
+    let mut tokens: Vec<Value> = doc.get("tokens").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut links = chain(&all, extension);
+    let Some(root) = links.pop() else { return tokens };
+    for ext in links.iter().rev() {
+        for t in tokens.iter_mut().filter_map(Value::as_object_mut) {
+            if collection_of(t) != root.id {
+                continue;
+            }
+            let Some(by_mode) = t.get("id").and_then(Value::as_str).and_then(|id| ext.overrides.get(id)).and_then(Value::as_object).cloned() else { continue };
+            for (mode, v) in by_mode.iter().filter(|(m, v)| root.modes.contains(m) && !v.is_null() && *v != "") {
+                put_mode_value(t, &root, mode, v);
+            }
+        }
+    }
+    tokens
+}
+
+/// The document as it shows: the picked extensions' overrides written into its tokens. Borrowed
+/// when nothing is extended, so documents without extensions read exactly as before.
+pub fn applied(doc: &Map<String, Value>) -> std::borrow::Cow<'_, Map<String, Value>> {
+    let shown = shown_extensions(doc);
+    if shown.is_empty() {
+        return std::borrow::Cow::Borrowed(doc);
+    }
+    let mut out = doc.clone();
+    for (_, e) in shown {
+        let tokens = tokens_with_extension(&out, &e);
+        out.insert("tokens".into(), Value::Array(tokens));
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// The document showing `extension` for its root collection instead of the picked one (`None`: the root itself).
+pub fn with_extension(doc: &Map<String, Value>, root: &str, extension: Option<&str>) -> Map<String, Value> {
+    let mut out = doc.clone();
+    let mut picks = out.get(EXTENDED).and_then(Value::as_object).cloned().unwrap_or_default();
+    match extension {
+        Some(e) => picks.insert(root.into(), json!(e)),
+        None => picks.shift_remove(root),
+    };
+    out.insert(EXTENDED.into(), Value::Object(picks));
+    applied(&out).into_owned()
+}
+
+/// Widths (px) of every site page and its breakpoints, smallest first, without repeats.
+pub fn breakpoint_widths(doc: &Map<String, Value>) -> Vec<f64> {
+    let mut out: Vec<f64> = Vec::new();
+    for n in doc.get("nodes").and_then(Value::as_array).into_iter().flatten() {
+        if n.get("type").is_none_or(|t| t != "frame") || n.get("component").is_some_and(|c| c == true) || n.get("generated").is_some() {
+            continue;
+        }
+        let Some(bps) = n.get("breakpoints").and_then(Value::as_array).filter(|b| !b.is_empty()) else { continue };
+        for w in bps.iter().filter_map(|b| b.get("width")).chain(n.get("width")).filter_map(Value::as_f64) {
+            if !out.contains(&w) {
+                out.push(w);
+            }
+        }
+    }
+    out.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    out
+}
+
+/// Starts for the modes of a viewport-width collection from the document's breakpoints: the first
+/// mode from 0, each next one from the next larger layout (SEED Design's `viewport-width` minWidth).
+pub fn viewport_from_breakpoints(doc: &Map<String, Value>, modes: &[String]) -> Result<Map<String, Value>, String> {
+    let widths = breakpoint_widths(doc);
+    if widths.len() < modes.len() {
+        return Err(format!(
+            "모드 {}개에 맞출 브레이크포인트 너비가 {}개뿐입니다 ({}). 브레이크포인트를 더하거나 viewport에 너비를 직접 주세요",
+            modes.len(),
+            widths.len(),
+            widths.iter().map(|w| js::num(*w)).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    Ok(modes.iter().enumerate().map(|(i, m)| (m.clone(), json!(if i == 0 { 0.0 } else { widths[i] }))).collect())
 }
 
 /// The collection a token belongs to.
@@ -170,6 +375,28 @@ pub fn mode_issues(doc: &Map<String, Value>, check_value: &ValueCheck) -> Issues
                         _ => out.errors.push(format!("{at}.id: 영문·숫자·_·-로만 된 문자열이어야 합니다 (예: \"motion\")")),
                     }
                     let modes = c.get("modes").and_then(Value::as_array);
+                    let extends = c.get("extends");
+                    if let Some(e) = extends {
+                        extension_issues(doc, c, e, &at, check_value, &mut out);
+                        continue;
+                    }
+                    for (key, what) in [("viewport", "최소 너비(px)"), ("fontScale", "글자 배율(1 = 원래 크기)")] {
+                        let Some(v) = c.get(key) else { continue };
+                        let ok = v.as_object().is_some_and(|m| {
+                            m.iter().all(|(k, x)| {
+                                x.as_f64().is_some_and(|n| n >= 0.0 && n.is_finite()) && modes.is_some_and(|ms| ms.iter().any(|y| y == k.as_str()))
+                            })
+                        });
+                        if !ok {
+                            out.errors.push(format!(
+                                "{at}.{key}: 모드 이름 → {what} 숫자 객체여야 합니다 (예: {})",
+                                if key == "viewport" { "{ \"base\": 0, \"md\": 768 }" } else { "{ \"default\": 1, \"large\": 1.3 }" }
+                            ));
+                        }
+                    }
+                    if c.get("viewport").is_some() && c.get("fontScale").is_some() {
+                        out.errors.push(format!("{at}: viewport와 fontScale을 한 컬렉션에 함께 쓸 수 없습니다"));
+                    }
                     match modes {
                         Some(m) if !m.is_empty() && m.iter().all(|x| x.as_str().is_some_and(is_id)) => {
                             let mut names = std::collections::HashSet::new();
@@ -196,6 +423,19 @@ pub fn mode_issues(doc: &Map<String, Value>, check_value: &ValueCheck) -> Issues
         }
     }
     let all = collections(doc);
+    if let Some(picked) = doc.get(EXTENDED) {
+        match picked.as_object() {
+            None => out.errors.push(format!("{EXTENDED}: 컬렉션 id → 확장 컬렉션 id 객체여야 합니다 (예: {{ \"color\": \"brand-b\" }})")),
+            Some(map) => {
+                for (k, v) in map {
+                    let ok = v.as_str().is_some_and(|e| all.iter().any(|c| c.id == e && c.extends.is_some()) && root_of(&all, e) == *k);
+                    if !ok {
+                        out.errors.push(format!("{EXTENDED}.{k}: {k}을 확장한 컬렉션 id여야 합니다"));
+                    }
+                }
+            }
+        }
+    }
     if let Some(picked) = doc.get(MODES) {
         match picked.as_object() {
             None => out.errors.push(format!("{MODES}: 컬렉션 id → 모드 이름 객체여야 합니다 (예: {{ \"motion\": \"reduced\" }})")),
@@ -217,6 +457,14 @@ pub fn mode_issues(doc: &Map<String, Value>, check_value: &ValueCheck) -> Issues
         let Some(t) = t.as_object() else { continue };
         let at = format!("tokens[{i}]");
         if let Some(c) = t.get("collection") {
+            if let Some(ext) = all.iter().find(|x| Some(x.id.as_str()) == c.as_str() && x.extends.is_some()) {
+                out.errors.push(format!(
+                    "{at}.collection: {}은 확장 컬렉션이라 토큰을 더할 수 없습니다. {}에 더하고 overrides로 값만 바꾸세요",
+                    ext.id,
+                    root_of(&all, &ext.id)
+                ));
+                continue;
+            }
             if !c.as_str().is_some_and(|c| all.iter().any(|x| x.id == c)) {
                 out.errors.push(format!("{at}.collection: 없는 컬렉션 {}. {COLLECTIONS}에 추가하세요", js::stringify(c, 0)));
                 continue;
@@ -238,6 +486,59 @@ pub fn mode_issues(doc: &Map<String, Value>, check_value: &ValueCheck) -> Issues
         }
     }
     out
+}
+
+/// Problems with an extension: its parent, no loop, no modes of its own, and its overrides.
+fn extension_issues(doc: &Map<String, Value>, c: &Value, extends: &Value, at: &str, check_value: &ValueCheck, out: &mut Issues) {
+    let all = collections(doc);
+    let id = c.get("id").and_then(Value::as_str).unwrap_or_default();
+    let Some(parent) = extends.as_str().filter(|p| *p != id) else {
+        out.errors.push(format!("{at}.extends: 확장할 다른 컬렉션의 id가 필요합니다 (예: \"color\")"));
+        return;
+    };
+    let listed_ids: Vec<&str> = doc.get(COLLECTIONS).and_then(Value::as_array).into_iter().flatten().filter_map(|x| x.get("id")?.as_str()).collect();
+    if !listed_ids.contains(&parent) && parent != COLOR {
+        out.errors.push(format!("{at}.extends: 없는 컬렉션 \"{parent}\"입니다"));
+        return;
+    }
+    let Some(me) = all.iter().find(|x| x.id == id) else {
+        out.errors.push(format!("{at}.extends: 확장이 돌고 돕니다 ({id} → {parent} → …). 맨 위는 확장이 아닌 컬렉션이어야 합니다"));
+        return;
+    };
+    for key in ["modes", "media", "viewport", "fontScale"] {
+        if c.get(key).is_some() {
+            out.errors.push(format!("{at}.{key}: 확장 컬렉션은 {key}을 {}에서 물려받습니다. 빼세요", root_of(&all, id)));
+        }
+    }
+    let root = root_of(&all, id);
+    let Some(overrides) = c.get("overrides") else { return };
+    let Some(map) = overrides.as_object() else {
+        out.errors.push(format!("{at}.overrides: 토큰 id → {{ 모드: 값 }} 객체여야 합니다 (예: {{ \"brand\": {{ \"light\": \"#0a7\" }} }})"));
+        return;
+    };
+    let tokens: Vec<&Map<String, Value>> = doc.get("tokens").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).collect();
+    for (tid, by_mode) in map {
+        let Some(t) = tokens.iter().find(|t| t.get("id").is_some_and(|x| x == tid.as_str())) else {
+            out.errors.push(format!("{at}.overrides.{tid}: 없는 토큰입니다"));
+            continue;
+        };
+        if collection_of(t) != root {
+            out.errors.push(format!("{at}.overrides.{tid}: {root} 컬렉션의 토큰만 덮어쓸 수 있습니다 (이 토큰은 {})", collection_of(t)));
+            continue;
+        }
+        let Some(by_mode) = by_mode.as_object() else {
+            out.errors.push(format!("{at}.overrides.{tid}: 모드 이름 → 값 객체여야 합니다"));
+            continue;
+        };
+        let kind = t.get("kind").and_then(Value::as_str).unwrap_or_default();
+        for (mode, v) in by_mode {
+            if !me.modes.contains(mode) {
+                out.errors.push(format!("{at}.overrides.{tid}.{mode}: {root}에 없는 모드입니다 ({})", me.modes.join(", ")));
+            } else {
+                check_value(kind, Some(v), &format!("{at}.overrides.{tid}.{mode}"), out);
+            }
+        }
+    }
 }
 
 /// One set of chosen modes for every combination of the modes of `ids` (the other collections keep

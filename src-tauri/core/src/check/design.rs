@@ -134,9 +134,10 @@ fn number_uses(t: &Map<String, Value>) -> Vec<Cat> {
 
 fn tokens(doc: &Value) -> Vec<Token> {
     let empty = Map::new();
-    let chosen = crate::modes::selected(doc.as_object().unwrap_or(&empty));
+    let applied = crate::modes::applied(doc.as_object().unwrap_or(&empty));
+    let chosen = crate::modes::selected(&applied);
     let mut out = Vec::new();
-    for t in doc.get("tokens").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object) {
+    for t in applied.get("tokens").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object) {
         let Some(shown) = crate::modes::value_with(t, &chosen) else { continue };
         let kind = t.get("kind").and_then(Value::as_str).unwrap_or_default();
         let number = match shown {

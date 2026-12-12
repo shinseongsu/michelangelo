@@ -79,6 +79,11 @@ pub fn token_issues(doc: &Map<String, Value>) -> Issues {
             out.errors.push(format!("{at}.kind: {} 중 하나여야 합니다", TOKEN_KINDS.join(", ")));
             continue;
         };
+        if let Some(u) = t.get("unit") {
+            if kind != "number" || !u.as_str().is_some_and(|u| u.is_empty() || u == "px") {
+                out.errors.push(format!("{at}.unit: number 토큰에만 \"px\"(기본) 또는 \"\"(단위 없음, 예: 줄 간격 1.5)로 씁니다"));
+            }
+        }
         check_value(kind, t.get("value"), &format!("{at}.value"), &mut out);
         if t.contains_key("dark") {
             check_value(kind, t.get("dark"), &format!("{at}.dark"), &mut out);
@@ -150,16 +155,27 @@ pub fn declarations_with(doc: &Map<String, Value>, chosen: &HashMap<String, Stri
     let mut vars: Map<String, Value> = Map::new();
     for t in tokens.iter().filter_map(Value::as_object).filter(|t| keep(t)) {
         let id: String = js::string(t.get("id")).chars().map(|c| if is_token_char(c) { c } else { '-' }).collect();
-        let unit = if t.get("kind").is_some_and(|k| k == "number") { "px" } else { "" };
+        let unit = unit_of(t);
         let value: String = format!("{}{unit}", js::string(modes::value_with(t, chosen))).chars().filter(|c| !";{}<>".contains(*c)).collect();
         vars.insert(format!("--token-{id}"), Value::String(value));
     }
     js::entries(&vars).into_iter().map(|(k, v)| format!("{k}:{}", v.as_str().unwrap_or_default())).collect::<Vec<_>>().join(";")
 }
 
-/// `--token-<id>:<value>` declarations for the document's shown modes, joined with `;`.
+/// The CSS unit of a token's values: `px` for a number token, none for a unitless one (`"unit": ""`,
+/// such as a line height or weight imported from DTCG `number`) and for other kinds.
+pub fn unit_of(t: &Map<String, Value>) -> &'static str {
+    match (t.get("kind").and_then(Value::as_str), t.get("unit").and_then(Value::as_str)) {
+        (Some("number"), Some("")) => "",
+        (Some("number"), _) => "px",
+        _ => "",
+    }
+}
+
+/// `--token-<id>:<value>` declarations for the document's shown modes (and extensions), joined with `;`.
 pub fn variable_css(doc: &Map<String, Value>) -> String {
-    declarations_with(doc, &modes::selected(doc), &|_| true)
+    let doc = modes::applied(doc);
+    declarations_with(&doc, &modes::selected(&doc), &|_| true)
 }
 
 /// The CSS for tokens in the exported site: the shown modes on `:root`, and when the document lists
@@ -168,34 +184,87 @@ pub fn site_css(doc: &Map<String, Value>, force: bool) -> String {
     if !doc.get("tokens").and_then(Value::as_array).is_some_and(|t| !t.is_empty()) {
         return String::new();
     }
-    let shown = modes::selected(doc);
-    let mut out = format!(":root{{{}}}", variable_css(doc));
     if !modes::uses_modes(doc) {
-        return out;
+        return format!(":root{{{}}}", variable_css(doc));
     }
-    for c in modes::collections(doc) {
-        let attr = format!("data-mode-{}", c.id);
-        let picked = shown.get(&c.id).cloned().unwrap_or_default();
-        for m in &c.modes {
-            let mut chosen = shown.clone();
-            chosen.insert(c.id.clone(), m.clone());
-            let decls = declarations_with(doc, &chosen, &|t| modes::collection_of(t) == c.id);
+    let original = doc;
+    let applied = modes::applied(doc);
+    let doc = &*applied;
+    let all = modes::collections(doc);
+    // A viewport-width collection starts from its narrowest mode and grows with the window.
+    let mut shown = modes::selected(doc);
+    for c in all.iter().filter(|c| !c.viewport.is_empty()) {
+        if let Some(m) = c.mode_for_width(0.0) {
+            shown.insert(c.id.clone(), m.to_string());
+        }
+    }
+    let mut out = format!(":root{{{}}}", declarations_with(doc, &shown, &|_| true));
+    for c in &all {
+        out.push_str(&mode_rules(doc, c, &shown, "", force));
+    }
+    // Every extension (and the collection itself) can be picked with data-extend-<collection>.
+    let mut roots: Vec<String> = Vec::new();
+    for c in all.iter().filter(|c| c.extends.is_some()) {
+        let root = modes::root_of(&all, &c.id);
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+    }
+    for root in roots {
+        let Some(rc) = all.iter().find(|c| c.id == root) else { continue };
+        let options =
+            std::iter::once(None).chain(all.iter().filter(|c| c.extends.is_some() && modes::root_of(&all, &c.id) == root).map(|c| Some(c.id.as_str())));
+        for ext in options {
+            let with = modes::with_extension(original, &root, ext);
+            let attr = format!("[data-extend-{root}=\"{}\"]", ext.unwrap_or(&root));
+            let decls = declarations_with(&with, &shown, &|t| modes::collection_of(t) == root);
             if decls.is_empty() {
                 continue;
             }
-            out.push_str(&format!(":root[{attr}=\"{m}\"]{{{decls}}}"));
-            let clean = |q: &str| -> String { q.chars().filter(|c| !"{}<>;".contains(*c)).collect() };
-            let media_of = |mode: &str| c.media.iter().find(|(x, _)| x == mode).map(|(_, q)| q.as_str());
-            if force || *m == picked {
-                continue;
-            }
-            if let Some(q) = media_of(m) {
-                out.push_str(&format!("@media {}{{:root:not([{attr}]){{{decls}}}}}", clean(q)));
-            } else if let (true, Some(q)) = (m == c.base(), media_of(&picked)) {
-                // The document shows a mode with a query (dark); people whose device does not match get the first mode.
-                out.push_str(&format!("@media not all and {}{{:root:not([{attr}]){{{decls}}}}}", clean(q)));
-            }
+            out.push_str(&format!(":root{attr}{{{decls}}}"));
+            out.push_str(&mode_rules(&with, rc, &shown, &attr, force));
         }
+    }
+    out
+}
+
+/// The rules of one collection's modes: `data-mode-<collection>` for each, and the media queries
+/// that turn a mode on by themselves (`media`, or the widths of a viewport-width collection).
+/// `scope` narrows every rule (an extension's `[data-extend-…]`).
+fn mode_rules(doc: &Map<String, Value>, c: &modes::Collection, shown: &HashMap<String, String>, scope: &str, force: bool) -> String {
+    let mut out = String::new();
+    let attr = format!("data-mode-{}", c.id);
+    let picked = shown.get(&c.id).cloned().unwrap_or_default();
+    let clean = |q: &str| -> String { q.chars().filter(|c| !"{}<>;".contains(*c)).collect() };
+    let media_of = |mode: &str| c.media.iter().find(|(x, _)| x == mode).map(|(_, q)| q.as_str());
+    let mut widths: Vec<(f64, String)> = Vec::new();
+    for m in &c.modes {
+        let mut chosen = shown.clone();
+        chosen.insert(c.id.clone(), m.clone());
+        let decls = declarations_with(doc, &chosen, &|t| modes::collection_of(t) == c.id);
+        if decls.is_empty() {
+            continue;
+        }
+        out.push_str(&format!(":root{scope}[{attr}=\"{m}\"]{{{decls}}}"));
+        if let Some((_, w)) = c.viewport.iter().find(|(x, _)| x == m) {
+            if *m != picked {
+                widths.push((*w, decls));
+            }
+            continue;
+        }
+        if force || *m == picked {
+            continue;
+        }
+        if let Some(q) = media_of(m) {
+            out.push_str(&format!("@media {}{{:root{scope}:not([{attr}]){{{decls}}}}}", clean(q)));
+        } else if let (true, Some(q)) = (m == c.base(), media_of(&picked)) {
+            // The document shows a mode with a query (dark); people whose device does not match get the first mode.
+            out.push_str(&format!("@media not all and {}{{:root{scope}:not([{attr}]){{{decls}}}}}", clean(q)));
+        }
+    }
+    widths.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    for (w, decls) in widths {
+        out.push_str(&format!("@media (min-width:{}px){{:root{scope}:not([{attr}]){{{decls}}}}}", js::num(w)));
     }
     out
 }

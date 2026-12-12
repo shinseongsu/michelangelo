@@ -8,7 +8,9 @@ use std::time::Duration;
 
 use michelangelo_core::library::external::Design;
 use michelangelo_core::tools::{self, Outcome, ToolContext};
+use michelangelo_shared::branches::FileBranches;
 use michelangelo_shared::history::FileHistory;
+use michelangelo_shared::recent::{base64, base64_decode};
 use michelangelo_shared::{atomic_write, design_file, designs, seed_mcp, site_check, workspace_dir, GUIDE};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
@@ -53,7 +55,7 @@ impl Michelangelo {
         let rules = fs::read_to_string(self.workspace.join(michelangelo_core::check::RULES_FILE)).ok();
         let guidelines = fs::read_to_string(self.workspace.join(michelangelo_core::check::GUIDELINES_FILE)).ok();
         let history = FileHistory::new(&self.workspace);
-        let host = Host { workspace: &self.workspace, file: &self.file };
+        let host = Host { workspace: &self.workspace, file: &self.file, branches: FileBranches::new(&self.workspace) };
         let ctx = ToolContext {
             design_file: &design_file,
             guide: GUIDE,
@@ -78,6 +80,15 @@ impl Michelangelo {
                 return fail(format!("저장하지 못했습니다: {e}"));
             }
         }
+        if let Some((path, text)) = &outcome.file {
+            let target = resolve(&self.workspace, path);
+            if let Some(parent) = target.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            if let Err(e) = atomic_write(&target, text) {
+                return fail(format!("파일을 쓰지 못했습니다: {e}"));
+            }
+        }
         if let (Some(html), Some(path)) = (&outcome.export_html, &export_file) {
             if let Err(e) = fs::write(path, html) {
                 return fail(format!("내보내지 못했습니다: {e}"));
@@ -91,6 +102,7 @@ impl Michelangelo {
 struct Host<'a> {
     workspace: &'a Path,
     file: &'a Path,
+    branches: FileBranches,
 }
 
 impl tools::Host for Host<'_> {
@@ -102,6 +114,29 @@ impl tools::Host for Host<'_> {
     fn check_site(&self, args: &Value) -> Result<Value, String> {
         let timeout = args.get("timeoutSeconds").and_then(Value::as_u64).unwrap_or(600);
         site_check::ask(self.workspace, args, Duration::from_secs(4), Duration::from_secs(timeout))
+    }
+
+    fn render_frames(&self, args: &Value) -> Result<(Vec<u8>, Vec<u8>), String> {
+        let mut request = args.clone();
+        request["kind"] = Value::from("render");
+        let answer = site_check::ask(self.workspace, &request, Duration::from_secs(4), Duration::from_secs(120)).map_err(|e| {
+            e.replace("점검하지 못했습니다", "그리지 못했습니다")
+                .replace("check_site는 앱 창 안의 브라우저로 axe-core를 돌리므로", "diff_image는 앱 창 안에서 프레임을 그리므로")
+                .replace(" 앱 없이 쓸 수 있는 것은 check_accessibility입니다.", " 앱 없이 쓸 수 있는 것은 compare_versions입니다.")
+        })?;
+        let png = |k: &str| -> Result<Vec<u8>, String> {
+            let text = answer.get(k).and_then(Value::as_str).ok_or_else(|| format!("앱이 {k} 그림을 주지 않았습니다"))?;
+            base64_decode(text).ok_or_else(|| format!("앱이 준 {k} 그림을 읽을 수 없습니다"))
+        };
+        Ok((png("before")?, png("after")?))
+    }
+
+    fn read_text(&self, path: &str) -> Result<String, String> {
+        fs::read_to_string(resolve(self.workspace, path)).map_err(|e| format!("{path}: {e}"))
+    }
+
+    fn branches(&self) -> Option<&dyn michelangelo_core::review::branch::Branches> {
+        Some(&self.branches)
     }
 }
 
@@ -133,7 +168,10 @@ impl ServerHandler for Michelangelo {
     async fn call_tool(&self, request: CallToolRequestParams, _context: RequestContext<RoleServer>) -> Result<CallToolResponse, McpError> {
         let args = request.arguments.map(Value::Object).unwrap_or(Value::Null);
         let outcome = self.call(&request.name, &args);
-        let content = vec![ContentBlock::text(outcome.text)];
+        let mut content = vec![ContentBlock::text(outcome.text)];
+        if let Some(png) = &outcome.image {
+            content.push(ContentBlock::image(base64(png), "image/png"));
+        }
         Ok(if outcome.is_error { CallToolResult::error(content) } else { CallToolResult::success(content) }.into())
     }
 
@@ -214,6 +252,17 @@ mod tests {
                 "compare_versions",
                 "restore_version",
                 "mark_ready",
+                "diff_image",
+                "list_branches",
+                "create_branch",
+                "switch_branch",
+                "merge_branch",
+                "update_branch",
+                "request_review",
+                "decide_review",
+                "get_reviews",
+                "export_tokens",
+                "import_tokens",
                 "get_code"
             ]
         );
@@ -266,6 +315,42 @@ mod tests {
         let back = server.call("restore_version", &json!({ "id": id }));
         assert!(!back.is_error, "{}", back.text);
         assert_eq!(fs::read_to_string(design_file(&ws)).unwrap(), before);
+    }
+
+    #[test]
+    fn branches_reviews_and_token_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().join("ws");
+        let server = Michelangelo::new(ws.clone()).unwrap();
+        server.call("get_outline", &json!({}));
+        let made = server.call("create_branch", &json!({ "name": "시안 B", "by": "디자이너" }));
+        assert!(!made.is_error, "{}", made.text);
+        let state: Value = serde_json::from_str(&server.call("list_branches", &json!({})).text).unwrap();
+        let id = state["current"].as_str().unwrap().to_string();
+        assert_ne!(id, "main");
+        assert!(!server.call("update_layer", &json!({ "id": "hero", "changes": { "name": "Hero B" } })).is_error);
+        let asked = server.call("request_review", &json!({ "branch": id, "reviewers": ["리드"], "by": "디자이너" }));
+        assert!(!asked.is_error, "{}", asked.text);
+        assert!(!server.call("switch_branch", &json!({ "id": "main" })).is_error);
+        assert!(!fs::read_to_string(design_file(&ws)).unwrap().contains("Hero B"), "main is untouched");
+        let merged = server.call("merge_branch", &json!({ "id": id, "by": "리드" }));
+        assert!(!merged.is_error && merged.text.starts_with("주의: 이 브랜치의 검토 요청"), "{}", merged.text);
+        assert!(fs::read_to_string(design_file(&ws)).unwrap().contains("Hero B"));
+        let reviews: Value = serde_json::from_str(&server.call("get_reviews", &json!({})).text).unwrap();
+        assert_eq!(reviews["reviews"][0]["branch"], json!(id), "the review came with the branch");
+
+        assert!(!server.call("set_token", &json!({ "id": "space", "kind": "number", "value": 8 })).is_error);
+        let out = server.call("export_tokens", &json!({ "path": "design/tokens.tokens.json" }));
+        assert!(!out.is_error, "{}", out.text);
+        let file: Value = serde_json::from_str(&fs::read_to_string(ws.join("design/tokens.tokens.json")).unwrap()).unwrap();
+        assert_eq!(file["color"]["space"]["$value"], json!({ "value": 8, "unit": "px" }));
+        let before = read(&ws);
+        let back = server.call("import_tokens", &json!({ "path": "design/tokens.tokens.json", "replace": true }));
+        assert!(!back.is_error && back.text.contains("같음 1개"), "{}", back.text);
+        assert_eq!(read(&ws)["tokens"], before["tokens"]);
+        // No app is open: diff_image says so instead of waiting.
+        let pic = server.call("diff_image", &json!({ "frame": "home", "from": "current" }));
+        assert!(pic.is_error && pic.text.contains("열고 있지 않아"), "{}", pic.text);
     }
 
     #[test]

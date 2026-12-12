@@ -27,17 +27,51 @@ struct Theme {
 const MAX_THEMES: usize = 32;
 
 fn themes(doc: &Value) -> Vec<Theme> {
-    let list: Vec<&Map<String, Value>> = doc.get("tokens").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).collect();
-    let vars = |chosen: &HashMap<String, String>| -> HashMap<String, String> {
-        list.iter()
-            .map(|t| {
-                let unit = if t.get("kind").is_some_and(|k| k == "number") { "px" } else { "" };
-                (js::string(t.get("id")), format!("{}{unit}", js::string(modes::value_with(t, chosen))))
-            })
-            .collect()
-    };
     let empty = Map::new();
     let map = doc.as_object().unwrap_or(&empty);
+    let mut out = themes_of(&modes::applied(map));
+    let all = modes::collections(map);
+    let shown = modes::shown_extensions(map);
+    let name_of = |id: &str| all.iter().find(|c| c.id == id).map_or(id.to_string(), |c| c.name.clone());
+    if let Some((_, e)) = shown.first() {
+        for t in &mut out {
+            t.name = format!("{} · {}", name_of(e), t.name);
+        }
+    }
+    // Each extension of a collection with color tokens (a brand that changes them) is checked too.
+    // With an extension shown, the collection without it is checked too.
+    for (root, _) in &shown {
+        for mut t in themes_of(&modes::with_extension(map, root, None)) {
+            t.name = format!("기본 · {}", t.name);
+            out.push(t);
+        }
+    }
+    for ext in all.iter().filter(|c| c.extends.is_some()) {
+        let root = modes::root_of(&all, &ext.id);
+        let has_color = map
+            .get("tokens")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_object)
+            .any(|t| t.get("kind").is_some_and(|k| k == "color") && modes::collection_of(t) == root);
+        if !has_color || shown.iter().any(|(_, e)| *e == ext.id) || out.len() >= MAX_THEMES {
+            continue;
+        }
+        for mut t in themes_of(&modes::with_extension(map, &root, Some(&ext.id))) {
+            t.name = format!("{} · {}", name_of(&ext.id), t.name);
+            out.push(t);
+        }
+    }
+    out.truncate(MAX_THEMES);
+    out
+}
+
+fn themes_of(map: &Map<String, Value>) -> Vec<Theme> {
+    let list: Vec<&Map<String, Value>> = map.get("tokens").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).collect();
+    let vars = |chosen: &HashMap<String, String>| -> HashMap<String, String> {
+        list.iter().map(|t| (js::string(t.get("id")), format!("{}{}", js::string(modes::value_with(t, chosen)), crate::tokens::unit_of(t)))).collect()
+    };
     if modes::uses_modes(map) {
         let mut ids: Vec<String> = Vec::new();
         for t in list.iter().filter(|t| t.get("kind").is_some_and(|k| k == "color")) {
@@ -57,7 +91,7 @@ fn themes(doc: &Value) -> Vec<Theme> {
     if has_dark {
         vec![make("light", false), make("dark", true)]
     } else {
-        vec![make(if doc.get("theme").is_some_and(|t| t == "dark") { "dark" } else { "light" }, false)]
+        vec![make(if map.get("theme").is_some_and(|t| t == "dark") { "dark" } else { "light" }, false)]
     }
 }
 
@@ -442,12 +476,17 @@ pub fn check(doc: &Value, config: &Config, page: Option<&str>) -> Report {
         }
     }
     raw_checks(doc, config, page, &mut walk.findings);
+    let scaled = super::large_text::check(doc, &expanded, nodes, &walk.raw, config, page);
+    walk.findings.extend(scaled.0);
     let mut report = Report { findings: walk.findings, extra: Map::new() };
     let themes: Vec<&str> = walk.themes.iter().map(|t| t.name.as_str()).collect();
     let mut pairs: Vec<_> = walk.pairs.iter().collect();
     pairs.sort_by(|a, b| b.1 .1.cmp(&a.1 .1).then(a.0.cmp(b.0)));
     let pairs: Vec<Value> =
         pairs.into_iter().take(10).map(|((fg, bg), (ratio, n))| json!({ "text": fg, "background": bg, "ratio": ratio, "count": n })).collect();
+    if let Some(info) = scaled.1 {
+        report.extra.insert("fontScale".into(), info);
+    }
     report.extra.insert("contrast".into(), json!({ "checked": walk.checked, "unknown": walk.unknown, "themes": themes, "failingPairs": pairs }));
     report.extra.insert(
         "notes".into(),

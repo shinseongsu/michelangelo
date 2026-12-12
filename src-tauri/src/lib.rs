@@ -376,6 +376,53 @@ async fn design_history_frame(current: State<'_, Current>, id: String, frame: St
     Ok(json_response(&mini))
 }
 
+/// 기록's pixel difference: two PNGs (base64 in `{"before", "after", "threshold"?}` as the raw body)
+/// compared by the Rust core; the answer is the side-by-side picture (base64) and what changed.
+#[tauri::command]
+async fn design_image_diff(request: tauri::ipc::Request<'_>) -> Result<serde_json::Value, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("그림이 없습니다".into()) };
+    let v: serde_json::Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
+    let png = |k: &str| {
+        v.get(k).and_then(serde_json::Value::as_str).and_then(michelangelo_shared::recent::base64_decode).ok_or_else(|| format!("{k} 그림을 읽을 수 없습니다"))
+    };
+    let threshold = v.get("threshold").and_then(serde_json::Value::as_f64).unwrap_or(0.1);
+    let (picture, summary) = michelangelo_core::review::image::compare_png(&png("before")?, &png("after")?, threshold)?;
+    Ok(serde_json::json!({ "png": base64(&picture), "summary": summary }))
+}
+
+fn branches_of(current: &Current) -> Result<michelangelo_shared::branches::FileBranches, String> {
+    Ok(michelangelo_shared::branches::FileBranches::new(&current.get()?.dir))
+}
+
+/// 브랜치: what is open and the branches.
+#[tauri::command]
+async fn branch_state(current: State<'_, Current>) -> Result<serde_json::Value, String> {
+    michelangelo_core::review::branch::Branches::state(&branches_of(&current)?)
+}
+
+/// Makes a branch from main (the editor saves first) and opens it.
+#[tauri::command]
+async fn branch_create(current: State<'_, Current>, name: String, by: String) -> Result<serde_json::Value, String> {
+    michelangelo_core::review::branch::Branches::create(&branches_of(&current)?, name.trim(), &by)
+}
+
+#[tauri::command]
+async fn branch_switch(current: State<'_, Current>, id: String) -> Result<String, String> {
+    michelangelo_core::review::branch::Branches::switch(&branches_of(&current)?, &id)
+}
+
+/// Merges a branch into main, or brings main's changes into it (`update`): `{"id", "resolve"?, "dryRun"?, "by"?}`.
+#[tauri::command]
+async fn branch_merge(current: State<'_, Current>, args: serde_json::Value, update: bool) -> Result<String, String> {
+    let b = branches_of(&current)?;
+    with_stack(move || michelangelo_core::review::flow::merge_branch(&b, &args, update))?
+}
+
+#[tauri::command]
+async fn branch_remove(current: State<'_, Current>, id: String, delete: bool) -> Result<(), String> {
+    branches_of(&current)?.remove(&id, delete)
+}
+
 /// The open project's `design/check-rules.json`, when it has one.
 fn check_rules(current: &Current) -> Option<String> {
     let dir = current.get().ok()?.dir.clone();
@@ -707,6 +754,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(Current::default())
         .invoke_handler(tauri::generate_handler![
+            design_image_diff,
+            branch_state,
+            branch_create,
+            branch_switch,
+            branch_merge,
+            branch_remove,
             design_load,
             design_save,
             design_export,

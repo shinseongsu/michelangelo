@@ -33,6 +33,18 @@ pub trait Host {
     fn designs_in(&self, folder: &str) -> Result<Vec<crate::library::external::Design>, String>;
     /// Runs axe-core on the exported site in the open app and returns its report.
     fn check_site(&self, args: &Value) -> Result<Value, String>;
+    /// Asks the open app to draw one frame of two versions (`frame`, `from`, `to`) as PNGs.
+    fn render_frames(&self, _args: &Value) -> Result<(Vec<u8>, Vec<u8>), String> {
+        Err("이 환경에서는 프레임을 그릴 수 없습니다".into())
+    }
+    /// Reads a text file the agent named (relative to the project, or absolute).
+    fn read_text(&self, _path: &str) -> Result<String, String> {
+        Err("이 환경에서는 파일을 읽을 수 없습니다".into())
+    }
+    /// The project's design branches (`design/.branches`).
+    fn branches(&self) -> Option<&dyn crate::review::branch::Branches> {
+        None
+    }
 }
 
 /// The format guide followed by the project's own guidelines, when it has them.
@@ -52,6 +64,10 @@ pub struct Outcome {
     pub write: Option<String>,
     /// HTML for the export file.
     pub export_html: Option<String>,
+    /// A PNG picture to return with the text (`diff_image`).
+    pub image: Option<Vec<u8>>,
+    /// A file to write: path as the agent gave it (relative to the project) and its text (`export_tokens`).
+    pub file: Option<(String, String)>,
 }
 
 pub(crate) fn ok(text: impl Into<String>) -> Outcome {
@@ -228,6 +244,7 @@ pub fn tools() -> Vec<Value> {
     ];
     list.extend(crate::library::tools::defs());
     list.extend(crate::review::tools::defs());
+    list.extend(crate::review::flow::defs());
     list.extend(crate::code::tools::defs());
     list
 }
@@ -715,6 +732,7 @@ pub fn run_tool(name: &str, args: &Value, file_text: &str, ctx: &ToolContext) ->
         }
         _ => crate::library::tools::run(name, &a, doc, errors, ctx.rules)
             .or_else(|| crate::review::tools::run(name, &a, doc, errors, file_text, ctx.history.map(|h| h as &dyn crate::review::History)))
+            .or_else(|| crate::review::flow::run(name, &a, doc, errors, ctx.host.map(|h| h as &dyn Host)))
             .or_else(|| crate::code::tools::run(name, &a, doc, errors))
             .unwrap_or_else(|| fail(format!("알 수 없는 도구: {name}"))),
     }
