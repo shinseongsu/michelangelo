@@ -161,7 +161,16 @@ mod tests {
                 "check_accessibility",
                 "check_writing",
                 "fix_issues",
-                "export_html"
+                "export_html",
+                "get_notes",
+                "add_note",
+                "resolve_note",
+                "find_usages",
+                "find_unused",
+                "rename_token",
+                "make_token_palette",
+                "get_component_spec",
+                "make_spec_sheet"
             ]
         );
         assert_eq!(server.call("get_guide", &json!({})).text, GUIDE);

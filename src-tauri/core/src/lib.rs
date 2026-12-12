@@ -20,6 +20,14 @@
 //!   editor's 점검 panel (Tauri commands `design_check` and `design_fix`) both run it, with the
 //!   project's `design/check-rules.json`. Only 문구 점검, which measures the rendered canvas, stays in
 //!   TypeScript; the panel shows its large-text results next to the accessibility check.
+//! - [`library`] holds the design system as a whole: review notes (`notes`), where tokens and
+//!   components are used and what nothing uses, renaming a token with its references, and frames made
+//!   from the design system (token palette, component spec sheet; top-level frames with `generated`,
+//!   which are not site pages and which checks leave out), plus the component spec as JSON and
+//!   Markdown. The MCP tools in [`library::tools`] and the editor's 메모 and 디자인 시스템 panels
+//!   (Tauri command `design_library`) both run it. The editor adds, closes, and reopens notes itself
+//!   (`src/notes.ts`), because sending a large document for a one-line change would be slow; the
+//!   result is the same shape, and `validate` checks it.
 //!
 //! # Same results as before
 //!
@@ -42,6 +50,7 @@ pub mod doc;
 pub mod export;
 pub mod js;
 pub mod layout;
+pub mod library;
 pub mod media;
 pub mod model;
 pub mod motion;

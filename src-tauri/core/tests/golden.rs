@@ -64,6 +64,9 @@ fn export_matches_the_reference() {
 
 #[test]
 fn mcp_tools_match_the_reference() {
+    if std::env::var_os("MICHELANGELO_BLESS").is_some() {
+        fs::write(golden("tools.json"), js::stringify(&Value::Array(tools()), 1)).unwrap();
+    }
     let want: Value = serde_json::from_str(&fs::read_to_string(golden("tools.json")).unwrap()).unwrap();
     assert_eq!(Value::Array(tools()), want);
     let template = include_str!("../../../design/page.json");

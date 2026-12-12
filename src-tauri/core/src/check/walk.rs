@@ -112,6 +112,7 @@ pub fn page_of(pages: &[(String, Value)], node: &Value) -> String {
 }
 
 /// Every layer and override object, in document order. `page` limits it to one canvas page.
+/// Generated frames (token palette, spec sheets) are left out.
 pub fn spots<'a>(doc: &'a Value, page: Option<&str>) -> Vec<Spot<'a>> {
     let index = layer_index(doc);
     let pages = canvas_pages(doc);
@@ -119,7 +120,7 @@ pub fn spots<'a>(doc: &'a Value, page: Option<&str>) -> Vec<Spot<'a>> {
     let root = Loc::default().key("nodes");
     for (i, node) in doc.get("nodes").and_then(Value::as_array).into_iter().flatten().enumerate() {
         let on = page_of(&pages, node);
-        if page.is_some_and(|p| p != on) {
+        if page.is_some_and(|p| p != on) || crate::library::is_generated(node) {
             continue;
         }
         visit(node, root.index(i), &on, &index, &mut out);

@@ -10,6 +10,8 @@ Each top-level `frame` is one page of the site, except main components and overl
 { "version": 2, "nodes": [] }
 ```
 
+Besides `nodes`, a document may have `pages` (Canvas pages), `tokens` and `theme` (Design values and themes), `notes` (Review notes), and `textLint` (Text lint).
+
 Each node:
 
 | Field | Type | Notes |
@@ -32,6 +34,7 @@ Each node:
 | `position`, `pin` | string, object | `sticky`, `fixed`, `absolute`, or `relative` instead of the automatic position; see Interactions and motion |
 | `alt` | string | Text alternative of an `image` for screen readers; `""` marks a decorative image. Without it the export reads the layer name. See Checks |
 | `pattern` | string | Screen pattern of a frame, such as `step` or `list`, for the pattern rules in `design/check-rules.json`. See Checks |
+| `generated` | string | Set by the editor and the MCP tools on a frame they made from the design system (`token-palette`, `component-spec`); not a site page. See Generated frames |
 
 ## Video, Lottie, and Rive
 
@@ -380,6 +383,33 @@ Rules live in `design/check-rules.json` next to the design. Every part is option
 ### Guidelines file
 
 `design/guidelines.md` holds the project's own design guidelines in plain Markdown: brand, voice and tone, spacing principles, and screen patterns with the reasons behind them. `get_guide` returns it after this guide. Write the rules that a machine can judge into `design/check-rules.json` too, so the checks hold the design to them.
+
+## Review notes (메모)
+
+People leave review notes on layers, and agents read and close them. Notes are the document's top-level `notes` list, so a note stays when its layer is deleted:
+
+```json
+"notes": [
+  { "id": "note-1", "layer": "signup-cta", "author": "민지", "text": "버튼 문구를 '가입하기'로 바꿔 주세요", "date": "2026-12-13T01:00:00Z", "resolved": false },
+  { "id": "note-2", "layer": "", "page": "page-app", "x": 40, "y": 900, "author": "AI", "text": "여기에 그림이 필요할까요?", "date": "2026-12-13T01:02:00Z", "resolved": true,
+    "resolvedAt": "2026-12-13T01:10:00Z", "resolvedBy": "민지", "replies": [{ "author": "민지", "text": "필요 없어요", "date": "2026-12-13T01:10:00Z" }] }
+]
+```
+
+- `id`, `layer`, `author`, `text`, and `date` (ISO 8601) are strings and `resolved` is a boolean; ids are unique. `layer` is a layer id (`<instance id>::<layer id>` inside an instance), or `""` for a spot on the canvas given by `page`, `x`, and `y` (canvas coordinates). `replies` holds `{ author, text, date }`. `resolvedAt` and `resolvedBy` say when and by whom a note was closed. This is the shape the 11-22 build wrote, with those fields added.
+- `get_notes` lists the open notes (`status: "all"` or `"resolved"` for others, `page` for one canvas page) with the layer's name and page. Handle each open note, then call `resolve_note` with `reply`, one line saying what you changed. `add_note` leaves a note, for example a question for the person.
+- The editor shows notes as numbered pins on the canvas and in the 메모 panel, where people add, close, and reopen them.
+
+## Design system tools
+
+- `find_usages` answers "where is this used, and what changes if I change it?" for a token (`token`), a main component (`component`), or one variant (`component` with `variant` or `values`). Each use has `nodeId`, `name`, `page`, the JSON `path`, `via` (the style property, or `instance` / `swap`), `context` for a breakpoint or variant override, and `inComponent` when it is inside a main. `affected` lists the components that contain it and their instance counts. Call it before changing or deleting a token or a main component.
+- `find_unused` lists tokens nothing uses, main components without instances, and variants no instance shows, hovers to, or reaches through its interactions.
+- `rename_token` changes a token's id (and `name`) and every `var(--token-<id>)` in the document; `dryRun: true` lists the changes first. Do not rename tokens by editing their id alone.
+- `get_component_spec` returns a main component's spec as JSON (or `format: "markdown"`): `variantAxes`, `variants` with what each changes, `properties` with defaults, `slots`, `parts`, `tokens` with the parts and properties bound to them, `handWritten` values, `size`, `layout`, `states` (pressed, disabled, hover, focus, selected, loading, from variant values and the main's `press` and `hoverVariant`), `behavior`, and `usage`. Use it when turning a component into code.
+
+### Generated frames
+
+`make_token_palette` puts a frame showing every token on the canvas (id `token-palette`), and `make_spec_sheet` a spec sheet for one main component (id `spec-<component id>`) with each variant as an instance. Running them again replaces the frame in place, keeping its position. Such a top-level frame has `"generated": "token-palette"` or `"generated": "component-spec"`: it is drawn on the canvas but is not a site page, and the checks and `find_usages` leave it out. Do not edit a generated frame by hand; make it again instead.
 
 ## Rules
 

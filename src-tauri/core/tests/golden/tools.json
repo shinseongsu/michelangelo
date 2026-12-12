@@ -342,5 +342,233 @@
    "required": [],
    "additionalProperties": false
   }
+ },
+ {
+  "name": "get_notes",
+  "title": "메모 보기",
+  "description": "Lists review notes people left on layers or spots of the canvas (the document's `notes`). Each note has id, layer (layer id, empty for a canvas spot), layerName, author, text, date, status (open or resolved), page, and replies. Work through the open notes, then close each with resolve_note.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "status": {
+     "type": "string",
+     "enum": [
+      "open",
+      "resolved",
+      "all"
+     ],
+     "description": "Default open"
+    },
+    "page": {
+     "type": "string",
+     "description": "Canvas page id"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "add_note",
+  "title": "메모 남기기",
+  "description": "Leaves a review note on a layer (layerId; `<instance id>::<layer id>` inside an instance) or on a spot of a canvas page (page, x, y). Use it to ask a person a question or to flag something you did not change.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string"
+    },
+    "layerId": {
+     "type": "string"
+    },
+    "author": {
+     "type": "string",
+     "description": "Who writes it; default AI"
+    },
+    "page": {
+     "type": "string",
+     "description": "Canvas page id"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "text"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "resolve_note",
+  "title": "메모 닫기",
+  "description": "Closes a note after you handled it. `reply` is one line saying what you changed (kept as a reply, so the person can check it).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "reply": {
+     "type": "string"
+    },
+    "author": {
+     "type": "string",
+     "description": "Default AI"
+    }
+   },
+   "required": [
+    "id",
+    "reply"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "find_usages",
+  "title": "사용 현황 찾기",
+  "description": "Finds where a token, a main component, or one variant of it is used, before you change it: each use with nodeId, name, canvas page, JSON path, and the style property (via) or how a component is used (instance or swap), counts per page and per variant, and `affected`: components that contain it and how many instances those have. Give token (token id) or component (main id), optionally with variant (variant id) or values ({ \"Size\": \"Large\" }). Token palettes and spec sheets do not count.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "token": {
+     "type": "string"
+    },
+    "component": {
+     "type": "string"
+    },
+    "variant": {
+     "type": "string"
+    },
+    "values": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "How many uses to list; default 100 (counts include all)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "find_unused",
+  "title": "안 쓰는 것 찾기",
+  "description": "Lists tokens no layer or token uses, main components without instances, and variants no instance shows, hovers to, or reaches through its interactions. Check with find_usages before deleting anything.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "rename_token",
+  "title": "토큰 이름 바꾸기",
+  "description": "Renames a token's id (and optionally its name) and rewrites every var(--token-<id>) in the document. Use dryRun to list the changes first.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "from": {
+     "type": "string"
+    },
+    "to": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string",
+     "description": "New display name"
+    },
+    "dryRun": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "make_token_palette",
+  "title": "토큰 팔레트 만들기",
+  "description": "Puts a frame showing every token on the canvas (id token-palette): color swatches bound to their tokens, number tokens as bars or corners, string tokens as samples. Running it again replaces the frame in place. It is not a site page.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "page": {
+     "type": "string",
+     "description": "Canvas page id"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_component_spec",
+  "title": "컴포넌트 스펙 보기",
+  "description": "Returns the spec of a main component (id or name), read from the design: variant axes and values, variants and what each changes, properties (text, boolean, swap, slot) with defaults, parts, tokens each part is bound to, values written by hand, size and layout, states (pressed, disabled, hover, focus, selected, loading), behavior, and how many instances use it. format markdown gives the same as a document.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "json",
+      "markdown"
+     ]
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "make_spec_sheet",
+  "title": "스펙 시트 만들기",
+  "description": "Puts a spec sheet frame for a main component on the canvas (id spec-<component id>): every variant as a real instance, then properties, size and layout, tokens, and states. Running it again replaces it. It is not a site page.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "page": {
+     "type": "string",
+     "description": "Canvas page id"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  }
  }
 ]

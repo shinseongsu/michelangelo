@@ -436,14 +436,9 @@ fn check_nodes<'a>(v: &mut Validator<'a>, doc: &'a Map<String, Value>, nodes: &'
 /// Every problem that makes the document invalid, in the editor's order.
 pub fn validate_doc(value: &Value) -> Vec<String> {
     let Some(doc) = value.as_object() else { return vec!["문서는 객체여야 합니다".into()] };
-    let mut v = Validator {
-        errors: token_issues(doc).errors,
-        seen: HashSet::new(),
-        page_ids: HashSet::new(),
-        context_ids: HashSet::new(),
-        mains: vec![],
-        instances: vec![],
-    };
+    let mut errors = token_issues(doc).errors;
+    errors.extend(crate::library::notes::note_errors(doc));
+    let mut v = Validator { errors, seen: HashSet::new(), page_ids: HashSet::new(), context_ids: HashSet::new(), mains: vec![], instances: vec![] };
     if doc.get("version").and_then(Value::as_f64) != Some(2.0) {
         v.errors.push("version은 2여야 합니다".into());
     }

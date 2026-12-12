@@ -6,6 +6,7 @@
 //! - `export-html [start page]`: a document → the site's HTML
 //! - `check [rules file]`: `{"doc", "kinds", "page"?}` → a report per kind (see `check::run_checks`)
 //! - `fix [rules file]`: `{"doc", "kinds", "keys"?}` → `{"doc", "applied"}` (see `check::fix_doc`)
+//! - `library`: `{"doc", "op", …}` → the answer of `library::run` (usages, unused, rename_token, palette, spec, …)
 
 use std::io::{Read, Write};
 
@@ -44,7 +45,12 @@ fn run(command: &str, start: Option<&str>, input: &str) -> Result<String, String
             };
             js::stringify(&out, 0)
         }
-        other => return Err(format!("unknown command {other:?}: use parse, save, export-html, check, or fix")),
+        "library" => {
+            let request = michelangelo_core::validate::parse_json(input)?;
+            let op = request.get("op").and_then(|o| o.as_str()).unwrap_or_default();
+            js::stringify(&michelangelo_core::library::run(&request["doc"], op, &request)?, 0)
+        }
+        other => return Err(format!("unknown command {other:?}: use parse, save, export-html, check, fix, or library")),
     })
 }
 

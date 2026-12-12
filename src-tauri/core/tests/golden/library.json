@@ -1,0 +1,78 @@
+{
+  "version": 2,
+  "pages": [{ "id": "page-app", "name": "App" }, { "id": "page-system", "name": "System" }],
+  "tokens": [
+    { "id": "brand", "name": "Brand", "kind": "color", "value": "#3355ff", "dark": "#8899ff" },
+    { "id": "brand-soft", "name": "Brand soft", "kind": "color", "value": "#e0e7ff" },
+    { "id": "ink", "name": "Ink", "kind": "color", "value": "#111827" },
+    { "id": "focus-ring", "name": "Focus ring", "kind": "color", "value": "var(--token-brand)" },
+    { "id": "radius-pill", "name": "Radius pill", "kind": "number", "value": 999 },
+    { "id": "space-3", "name": "Space 12", "kind": "number", "value": 12 },
+    { "id": "font-body", "name": "Body font", "kind": "string", "value": "Pretendard" },
+    { "id": "unused-gray", "name": "Unused gray", "kind": "color", "value": "#9ca3af" }
+  ],
+  "notes": [
+    { "id": "note-1", "layer": "signup-cta", "author": "민지", "text": "버튼 문구를 '가입하기'로 바꿔 주세요", "date": "2026-11-22T01:00:00Z", "resolved": false },
+    { "id": "note-2", "layer": "deleted-layer", "author": "민지", "text": "지운 레이어에 남은 메모", "date": "2026-11-22T01:01:00Z", "resolved": true, "replies": [{ "author": "AI", "text": "레이어를 지웠어요", "date": "2026-11-22T01:02:00Z" }] }
+  ],
+  "nodes": [
+    {
+      "id": "signup", "type": "frame", "name": "Sign up", "page": "page-app", "x": 0, "y": 0, "width": 390, "height": 800,
+      "style": { "background": "#ffffff" },
+      "layout": { "direction": "column", "gap": 16, "padding": 24, "align": "start", "justify": "start" },
+      "children": [
+        { "id": "signup-title", "type": "text", "name": "Title", "x": 0, "y": 0, "width": 342, "height": 32, "text": "가입", "style": { "fontSize": 24, "color": "var(--token-ink)", "fontFamily": "var(--token-font-body)" } },
+        { "id": "signup-cta", "type": "instance", "componentId": "button", "values": { "Size": "Large" }, "x": 0, "y": 0, "width": 140, "height": 48, "overrides": { "button-label": { "text": "시작" } } },
+        { "id": "signup-later", "type": "instance", "componentId": "button", "values": { "State": "Disabled" }, "x": 0, "y": 0, "width": 120, "height": 40 },
+        { "id": "signup-card", "type": "instance", "componentId": "card", "x": 0, "y": 0, "width": 342, "height": 160 }
+      ]
+    },
+    {
+      "id": "home", "type": "frame", "name": "Home", "page": "page-app", "x": 500, "y": 0, "width": 390, "height": 800,
+      "style": { "background": "var(--token-brand-soft)" },
+      "children": [
+        { "id": "home-card", "type": "instance", "componentId": "card", "x": 24, "y": 24, "width": 342, "height": 160, "overrides": { "card-action": { "values": { "Size": "Large" } } } },
+        { "id": "home-cta", "type": "instance", "componentId": "button", "x": 24, "y": 400, "width": 120, "height": 40, "style": { "boxShadow": "0 0 0 2px var(--token-focus-ring)" } }
+      ]
+    },
+    {
+      "id": "button", "type": "frame", "name": "Button", "component": true, "page": "page-system", "x": 0, "y": 0, "width": 120, "height": 40,
+      "widthMode": "hug", "heightMode": "hug", "description": "Pill button",
+      "style": { "background": "var(--token-brand)", "borderRadius": "var(--token-radius-pill)", "padding": "var(--token-space-3)" },
+      "layout": { "direction": "row", "gap": 8, "padding": 12, "align": "center", "justify": "center" },
+      "values": { "Size": "Small", "State": "Default" },
+      "press": { "scale": 0.97 },
+      "props": [
+        { "id": "button-size", "name": "Size", "type": "variant", "values": ["Small", "Large"] },
+        { "id": "button-state", "name": "State", "type": "variant", "values": ["Default", "Pressed", "Disabled"] },
+        { "id": "button-text", "name": "Label", "type": "text", "layer": "button-label" },
+        { "id": "button-show-icon", "name": "Show icon", "type": "boolean", "layer": "button-icon" },
+        { "id": "button-icon-swap", "name": "Icon", "type": "swap", "layer": "button-icon", "preferred": ["icon-arrow", "icon-star"] }
+      ],
+      "variants": [
+        { "id": "button-large", "values": { "Size": "Large", "State": "Default" }, "overrides": { "button-label": { "style": { "fontSize": 18 } } } },
+        { "id": "button-pressed", "values": { "Size": "Small", "State": "Pressed" }, "overrides": { "button": { "style": { "background": "var(--token-ink)" } } } },
+        { "id": "button-disabled", "values": { "Size": "Small", "State": "Disabled" }, "overrides": { "button": { "style": { "opacity": 0.4 } } } },
+        { "id": "button-large-pressed", "values": { "Size": "Large", "State": "Pressed" }, "overrides": {} }
+      ],
+      "children": [
+        { "id": "button-label", "type": "text", "name": "Label", "x": 0, "y": 0, "width": 60, "height": 20, "widthMode": "hug", "heightMode": "hug", "text": "확인", "style": { "fontSize": 15, "fontWeight": 600, "color": "#ffffff" } },
+        { "id": "button-icon", "type": "instance", "componentId": "icon-arrow", "name": "Icon", "x": 0, "y": 0, "width": 16, "height": 16 }
+      ]
+    },
+    {
+      "id": "card", "type": "frame", "name": "Card", "component": true, "page": "page-system", "x": 300, "y": 0, "width": 342, "height": 160,
+      "style": { "background": "#ffffff", "borderRadius": 16 },
+      "layout": { "direction": "column", "gap": 12, "padding": 16, "align": "start", "justify": "start" },
+      "props": [{ "id": "card-extra", "name": "Extra", "type": "slot", "layer": "card-slot" }],
+      "children": [
+        { "id": "card-title", "type": "text", "name": "Title", "x": 0, "y": 0, "width": 200, "height": 24, "text": "카드", "style": { "color": "var(--token-ink)" } },
+        { "id": "card-action", "type": "instance", "componentId": "button", "x": 0, "y": 0, "width": 120, "height": 40, "overrides": { "button-icon": { "componentId": "icon-star" } } },
+        { "id": "card-slot", "type": "frame", "name": "Slot", "x": 0, "y": 0, "width": 300, "height": 40 }
+      ]
+    },
+    { "id": "icon-arrow", "type": "frame", "name": "Arrow", "component": true, "page": "page-system", "x": 700, "y": 0, "width": 16, "height": 16 },
+    { "id": "icon-star", "type": "frame", "name": "Star", "component": true, "page": "page-system", "x": 740, "y": 0, "width": 16, "height": 16 },
+    { "id": "icon-unused", "type": "frame", "name": "Unused icon", "component": true, "page": "page-system", "x": 780, "y": 0, "width": 16, "height": 16 }
+  ]
+}

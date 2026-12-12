@@ -42,11 +42,11 @@ pub struct Outcome {
     pub export_html: Option<String>,
 }
 
-fn ok(text: impl Into<String>) -> Outcome {
+pub(crate) fn ok(text: impl Into<String>) -> Outcome {
     Outcome { text: text.into(), ..Default::default() }
 }
 
-fn fail(text: impl Into<String>) -> Outcome {
+pub(crate) fn fail(text: impl Into<String>) -> Outcome {
     Outcome { text: text.into(), is_error: true, ..Default::default() }
 }
 
@@ -71,7 +71,7 @@ pub fn tools() -> Vec<Value> {
     };
     let read_only = || Some(json!({ "readOnlyHint": true }));
     let destructive = || Some(json!({ "destructiveHint": true }));
-    vec![
+    let mut list = vec![
         tool(
             "get_guide",
             "디자인 파일 형식 안내",
@@ -185,7 +185,9 @@ pub fn tools() -> Vec<Value> {
             obj(json!({ "path": { "type": "string", "description": "Output file; default <workspace>/site.html" }, "startPage": str_ }), &[]),
             None,
         ),
-    ]
+    ];
+    list.extend(crate::library::tools::defs());
+    list
 }
 
 fn check_schema() -> Value {
@@ -338,6 +340,9 @@ fn outline(nodes: &[&Value], depth: usize, max_depth: f64) -> Vec<String> {
         if js::truthy(get("hidden")) {
             tags.push("hidden".into());
         }
+        if let Some(g) = get(crate::library::GENERATED).and_then(Value::as_str) {
+            tags.push(format!("generated {g}"));
+        }
         if let Some(bps) = get("breakpoints").and_then(Value::as_array).filter(|b| !b.is_empty()) {
             let list: Vec<String> =
                 bps.iter().map(|b| format!("{} {} {}", js::string(b.get("id")), js::string(b.get("name")), js::string(b.get("width")))).collect();
@@ -379,7 +384,7 @@ fn with_warnings(text: &str, doc: &Value) -> String {
 }
 
 /// Applies a change to a copy of the design and returns the new file text only if the result is valid.
-fn mutate(doc: Option<&Value>, errors: &[String], change: impl FnOnce(&mut Value) -> Result<String, String>) -> Outcome {
+pub(crate) fn mutate(doc: Option<&Value>, errors: &[String], change: impl FnOnce(&mut Value) -> Result<String, String>) -> Outcome {
     let Some(doc) = doc else { return fail(format!("현재 파일이 올바르지 않아 수정하지 않았습니다:\n{}", errors.join("\n"))) };
     let mut next = doc.clone();
     let message = match change(&mut next) {
@@ -610,6 +615,6 @@ pub fn run_tool(name: &str, args: &Value, file_text: &str, ctx: &ToolContext) ->
                 ..Default::default()
             }
         }
-        _ => fail(format!("알 수 없는 도구: {name}")),
+        _ => crate::library::tools::run(name, &a, doc, errors).unwrap_or_else(|| fail(format!("알 수 없는 도구: {name}"))),
     }
 }

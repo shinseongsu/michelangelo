@@ -1,0 +1,120 @@
+{
+  "brand": {
+    "token": {
+      "id": "brand",
+      "name": "Brand",
+      "kind": "color",
+      "value": "#3355ff",
+      "dark": "#8899ff"
+    },
+    "count": 1,
+    "byPage": [
+      {
+        "page": "page-system",
+        "name": "System",
+        "count": 1
+      }
+    ],
+    "usages": [
+      {
+        "nodeId": "button",
+        "name": "Button",
+        "page": "page-system",
+        "path": "nodes[2].style.background",
+        "via": "style.background",
+        "inComponent": "button",
+        "value": "var(--token-brand)"
+      }
+    ],
+    "affected": {
+      "layers": 1,
+      "components": [
+        {
+          "id": "button",
+          "name": "Button",
+          "instances": 4
+        },
+        {
+          "id": "card",
+          "name": "Card",
+          "instances": 2
+        }
+      ],
+      "instances": 6,
+      "tokens": [
+        {
+          "token": "focus-ring",
+          "path": "tokens[3].value"
+        }
+      ]
+    }
+  },
+  "ink": {
+    "token": {
+      "id": "ink",
+      "name": "Ink",
+      "kind": "color",
+      "value": "#111827",
+      "dark": null
+    },
+    "count": 3,
+    "byPage": [
+      {
+        "page": "page-app",
+        "name": "App",
+        "count": 1
+      },
+      {
+        "page": "page-system",
+        "name": "System",
+        "count": 2
+      }
+    ],
+    "usages": [
+      {
+        "nodeId": "signup-title",
+        "name": "Title",
+        "page": "page-app",
+        "path": "nodes[0].children[0].style.color",
+        "via": "style.color",
+        "value": "var(--token-ink)"
+      },
+      {
+        "nodeId": "button",
+        "name": "Button",
+        "page": "page-system",
+        "path": "nodes[2].variants[1].overrides.button.style.background",
+        "via": "style.background",
+        "context": "button-pressed",
+        "inComponent": "button",
+        "value": "var(--token-ink)"
+      },
+      {
+        "nodeId": "card-title",
+        "name": "Title",
+        "page": "page-system",
+        "path": "nodes[3].children[0].style.color",
+        "via": "style.color",
+        "inComponent": "card",
+        "value": "var(--token-ink)"
+      }
+    ],
+    "affected": {
+      "layers": 3,
+      "components": [
+        {
+          "id": "button",
+          "name": "Button",
+          "instances": 4
+        },
+        {
+          "id": "card",
+          "name": "Card",
+          "instances": 2
+        }
+      ],
+      "instances": 6,
+      "tokens": []
+    }
+  }
+}

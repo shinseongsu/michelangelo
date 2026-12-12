@@ -155,7 +155,12 @@ fn is_frame(n: &Value) -> bool {
 
 /// Top-level frames that are site pages; main components and overlays live on the canvas but are not pages.
 pub fn site_pages(nodes: &[Value]) -> Vec<&Value> {
-    nodes.iter().filter(|n| is_frame(n) && !js::truthy(n.get("hidden")) && !js::truthy(n.get("component")) && !js::truthy(n.get("overlay"))).collect()
+    nodes
+        .iter()
+        .filter(|n| {
+            is_frame(n) && !js::truthy(n.get("hidden")) && !js::truthy(n.get("component")) && !js::truthy(n.get("overlay")) && !crate::library::is_generated(n)
+        })
+        .collect()
 }
 
 fn overlay_frames(nodes: &[Value]) -> Vec<&Value> {

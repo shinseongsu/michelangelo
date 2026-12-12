@@ -1,0 +1,318 @@
+{
+  "id": "button",
+  "name": "Button",
+  "description": "Pill button",
+  "page": "page-system",
+  "pageName": "System",
+  "size": {
+    "width": 120,
+    "height": 40,
+    "widthMode": "hug",
+    "heightMode": "hug"
+  },
+  "layout": {
+    "direction": "row",
+    "gap": 8,
+    "padding": 12,
+    "align": "center",
+    "justify": "center"
+  },
+  "variantAxes": [
+    {
+      "name": "Size",
+      "values": [
+        "Small",
+        "Large"
+      ],
+      "default": "Small"
+    },
+    {
+      "name": "State",
+      "values": [
+        "Default",
+        "Pressed",
+        "Disabled"
+      ],
+      "default": "Default"
+    }
+  ],
+  "variants": [
+    {
+      "id": "button",
+      "values": {
+        "Size": "Small",
+        "State": "Default"
+      },
+      "default": true
+    },
+    {
+      "id": "button-large",
+      "values": {
+        "Size": "Large",
+        "State": "Default"
+      },
+      "changes": {
+        "Label (button-label)": {
+          "style": {
+            "fontSize": 18
+          }
+        }
+      }
+    },
+    {
+      "id": "button-pressed",
+      "values": {
+        "Size": "Small",
+        "State": "Pressed"
+      },
+      "changes": {
+        "Button (button)": {
+          "style": {
+            "background": "var(--token-ink)"
+          }
+        }
+      }
+    },
+    {
+      "id": "button-disabled",
+      "values": {
+        "Size": "Small",
+        "State": "Disabled"
+      },
+      "changes": {
+        "Button (button)": {
+          "style": {
+            "opacity": 0.4
+          }
+        }
+      }
+    },
+    {
+      "id": "button-large-pressed",
+      "values": {
+        "Size": "Large",
+        "State": "Pressed"
+      }
+    }
+  ],
+  "properties": [
+    {
+      "name": "Label",
+      "type": "text",
+      "layer": "button-label",
+      "layerName": "Label",
+      "default": "확인"
+    },
+    {
+      "name": "Show icon",
+      "type": "boolean",
+      "layer": "button-icon",
+      "layerName": "Icon",
+      "default": true
+    },
+    {
+      "name": "Icon",
+      "type": "swap",
+      "layer": "button-icon",
+      "layerName": "Icon",
+      "default": "icon-arrow",
+      "preferred": [
+        "icon-arrow",
+        "icon-star"
+      ]
+    }
+  ],
+  "slots": [],
+  "parts": [
+    {
+      "id": "button",
+      "name": "Button",
+      "type": "frame",
+      "depth": 0,
+      "size": {
+        "width": 120,
+        "height": 40,
+        "widthMode": "hug",
+        "heightMode": "hug"
+      },
+      "style": {
+        "background": "var(--token-brand)",
+        "borderRadius": "var(--token-radius-pill)",
+        "padding": "var(--token-space-3)"
+      }
+    },
+    {
+      "id": "button-label",
+      "name": "Label",
+      "type": "text",
+      "depth": 1,
+      "size": {
+        "width": 60,
+        "height": 20,
+        "widthMode": "hug",
+        "heightMode": "hug"
+      },
+      "parent": "button",
+      "text": "확인",
+      "style": {
+        "color": "#ffffff",
+        "fontSize": 15,
+        "fontWeight": 600
+      }
+    },
+    {
+      "id": "button-icon",
+      "name": "Icon",
+      "type": "instance",
+      "depth": 1,
+      "size": {
+        "width": 16,
+        "height": 16
+      },
+      "parent": "button",
+      "componentId": "icon-arrow"
+    }
+  ],
+  "tokens": [
+    {
+      "id": "brand",
+      "uses": [
+        {
+          "layer": "button",
+          "layerName": "Button",
+          "property": "background"
+        }
+      ],
+      "name": "Brand",
+      "kind": "color",
+      "value": "#3355ff",
+      "dark": "#8899ff"
+    },
+    {
+      "id": "ink",
+      "uses": [
+        {
+          "layer": "button",
+          "layerName": "Button",
+          "property": "background",
+          "variant": "button-pressed"
+        }
+      ],
+      "name": "Ink",
+      "kind": "color",
+      "value": "#111827"
+    },
+    {
+      "id": "radius-pill",
+      "uses": [
+        {
+          "layer": "button",
+          "layerName": "Button",
+          "property": "borderRadius"
+        }
+      ],
+      "name": "Radius pill",
+      "kind": "number",
+      "value": 999
+    },
+    {
+      "id": "space-3",
+      "uses": [
+        {
+          "layer": "button",
+          "layerName": "Button",
+          "property": "padding"
+        }
+      ],
+      "name": "Space 12",
+      "kind": "number",
+      "value": 12
+    }
+  ],
+  "handWritten": [
+    {
+      "layer": "button-label",
+      "layerName": "Label",
+      "property": "fontSize",
+      "value": 15
+    },
+    {
+      "layer": "button-label",
+      "layerName": "Label",
+      "property": "fontWeight",
+      "value": 600
+    },
+    {
+      "layer": "button-label",
+      "layerName": "Label",
+      "property": "color",
+      "value": "#ffffff"
+    },
+    {
+      "layer": "button-label",
+      "layerName": "Label",
+      "property": "fontSize",
+      "value": 18,
+      "variant": "button-large"
+    },
+    {
+      "layer": "button",
+      "layerName": "Button",
+      "property": "opacity",
+      "value": 0.4,
+      "variant": "button-disabled"
+    }
+  ],
+  "states": {
+    "pressed": {
+      "variants": [
+        "button-pressed",
+        "button-large-pressed"
+      ],
+      "press": {
+        "scale": 0.97
+      },
+      "has": true
+    },
+    "disabled": {
+      "variants": [
+        "button-disabled"
+      ],
+      "has": true
+    },
+    "hover": {
+      "variants": [],
+      "has": false
+    },
+    "focus": {
+      "variants": [],
+      "has": false
+    },
+    "selected": {
+      "variants": [],
+      "has": false
+    },
+    "loading": {
+      "variants": [],
+      "has": false
+    }
+  },
+  "behavior": {
+    "hoverVariant": null,
+    "press": {
+      "scale": 0.97
+    },
+    "interactions": 0,
+    "transition": null
+  },
+  "usage": {
+    "instances": 4,
+    "uses": 5,
+    "byVariant": {
+      "button-large": 2,
+      "button-disabled": 1,
+      "button": 2
+    },
+    "throughComponents": 2
+  }
+}
