@@ -1,0 +1,124 @@
+import { useEffect, useRef, useState } from 'react';
+import type { DesignDoc } from './doc';
+import { transport } from './transport';
+
+export interface Store {
+  get(): DesignDoc;
+  /** Applies an edit. With `merge`, rapid edits such as scrubbing a value share one undo step. */
+  commit(next: DesignDoc, options?: { merge?: boolean }): void;
+  /** Records an undo step at the start of a drag. */
+  begin(): void;
+  /** Shows an in-progress drag without saving it. */
+  preview(next: DesignDoc): void;
+  save(): void;
+  undo(): void;
+  redo(): void;
+}
+
+const EMPTY: DesignDoc = { version: 2, nodes: [] };
+
+export function useDesignDoc() {
+  const [doc, setDoc] = useState<DesignDoc | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [status, setStatus] = useState('불러오는 중');
+  const storeRef = useRef<Store | null>(null);
+  const externalRef = useRef<(next: DesignDoc) => void>(() => {});
+  const invalidRef = useRef<(errors: string[]) => void>(() => {});
+
+  if (!storeRef.current) {
+    let current: DesignDoc | null = null;
+    let lastEditAt = 0;
+    let timer: number | undefined;
+    const past: DesignDoc[] = [];
+    let future: DesignDoc[] = [];
+    // While someone else's edit has left the file invalid, saving would overwrite their work.
+    let fileInvalid = false;
+
+    const show = (next: DesignDoc) => {
+      current = next;
+      setDoc(next);
+    };
+    const record = () => {
+      if (!current) return;
+      past.push(current);
+      if (past.length > 200) past.shift();
+      future = [];
+    };
+    const save = () => {
+      window.clearTimeout(timer);
+      setStatus('저장 중');
+      if (fileInvalid) {
+        setStatus('파일이 고쳐질 때까지 저장 보류');
+        return;
+      }
+      timer = window.setTimeout(async () => {
+        if (!current) return;
+        const result = await transport.save(current);
+        setStatus(result.errors.length ? '저장 실패' : '저장됨');
+        // A successful save replaces an invalid file, so its error no longer applies.
+        setErrors(result.errors.length ? [`저장하지 못했습니다. 이 상태로 종료하면 변경 내용이 사라집니다.`, ...result.errors] : []);
+      }, 250);
+    };
+    const travel = (from: DesignDoc[], to: DesignDoc[]) => {
+      const target = from.pop();
+      if (!target || !current) return;
+      to.push(current);
+      lastEditAt = 0;
+      show(target);
+      save();
+    };
+
+    externalRef.current = (next) => {
+      // The file is the source of truth: an external edit replaces any unsaved local change.
+      window.clearTimeout(timer);
+      fileInvalid = false;
+      record();
+      lastEditAt = 0;
+      show(next);
+      setErrors([]);
+      setStatus('외부 변경 반영됨');
+    };
+    invalidRef.current = (errors) => {
+      window.clearTimeout(timer);
+      fileInvalid = true;
+      setErrors(errors);
+      setStatus('파일 오류');
+    };
+    storeRef.current = {
+      get: () => current ?? EMPTY,
+      commit(next, options) {
+        if (!options?.merge || Date.now() - lastEditAt > 500) record();
+        lastEditAt = options?.merge ? Date.now() : 0;
+        show(next);
+        save();
+      },
+      begin() {
+        record();
+        lastEditAt = 0;
+      },
+      preview: show,
+      save,
+      undo: () => travel(past, future),
+      redo: () => travel(future, past),
+    };
+  }
+
+  useEffect(() => {
+    transport.load().then(({ doc: loaded, errors: loadErrors }) => {
+      if (loaded) {
+        storeRef.current?.preview(loaded);
+        setStatus('연결됨');
+      } else {
+        setErrors(loadErrors);
+      }
+    });
+    const offUpdate = transport.onUpdate(({ doc: next }) => externalRef.current(next));
+    const offError = transport.onError(({ errors: next }) => invalidRef.current(next));
+    return () => {
+      offUpdate();
+      offError();
+    };
+  }, []);
+
+  return { doc, errors, status, store: storeRef.current };
+}

@@ -1,0 +1,312 @@
+# Design editing guide
+
+To add or change what appears on the canvas, edit `design/page.json`. The running editor picks up each save automatically.
+
+Each top-level `frame` is one page of the site, except main components and overlays. The first visible page is the home page.
+
+## Format
+
+```json
+{ "version": 2, "nodes": [] }
+```
+
+Each node:
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `id` | string | Required and unique across the whole document |
+| `type` | `frame`, `rectangle`, `ellipse`, `text`, `image`, `instance` | Required. `instance` is described under Components |
+| `name` | string | Label shown in the layers panel |
+| `x`, `y`, `width`, `height` | number | Required, in pixels. Top-level nodes use canvas coordinates; others are relative to the parent |
+| `style` | object | React inline style values, such as `background`, `color`, `fontSize`, `fontWeight`, `borderRadius`, `boxShadow`, `border` |
+| `text` | string | Content of a `text` node |
+| `src` | string | `https:` or `data:image/` URL of an `image` node |
+| `children` | node array | `frame` nodes, and `instance` nodes for slot content (see Slots) |
+| `layout` | object | Makes a `frame` an auto layout stack: `{ "direction": "row" or "column", "gap": 16, "padding": 16, "align": "start", "justify": "start" }`. `align` is `start`, `center`, or `end`; `justify` also allows `between` |
+| `widthMode`, `heightMode` | `fixed`, `hug`, `fill` | `fill` works inside a stack. `hug` works on stacks and text |
+| `hidden`, `locked` | boolean | Same as the layers panel toggles |
+| `link` | object | Opens a page, a section, a website, or an overlay. See Interactions and motion |
+| `hover`, `press` | object | While the pointer is over / pressing the layer: `{ "scale": 1.05, "y": -2, "opacity": 0.9, "background": "#222222" }` |
+| `appear` | object | `{ "trigger": "load", "preset": "slideUp" }`; the values are the starting state. See Interactions and motion |
+| `position`, `pin` | string, object | `sticky`, `fixed`, `absolute`, or `relative` instead of the automatic position; see Interactions and motion |
+
+## Canvas pages
+
+Like Figma's pages list, a document can split the canvas into pages. The editor shows one page at a time; components and instances work across pages.
+
+```json
+{ "version": 2, "pages": [{ "id": "page-characters", "name": "캐릭터" }, { "id": "page-scenario", "name": "시나리오" }], "nodes": [
+  { "id": "char-board", "type": "frame", "page": "page-characters", "x": 0, "y": 0, "width": 1280, "height": 900 }
+] }
+```
+
+- `pages` lists the pages in order, each with a unique `id` and a `name`. Without `pages` there is one page.
+- A top-level node names its page with `page`; one without `page` is on the first page. Only top-level nodes take `page`.
+- Each page has its own canvas, so top-level coordinates on different pages may overlap. Site pages (top-level frames) from every canvas page are in the exported site.
+- When adding a top-level layer for a page the user is working on, set its `page`.
+
+## Components
+
+- A `frame` with `"component": true` is a main component. It stays on the canvas but is not a site page.
+- An instance is `{ "type": "instance", "componentId": "<main id>", "x", "y", "width", "height" }` plus optional `widthMode`, `heightMode`, `style` (changes to the instance's root), and `overrides`.
+- `overrides` changes layers inside one instance, keyed by the main component's layer id: `{ "card-title": { "text": "Pricing" }, "card-icon": { "hidden": true } }`.
+- An override may set `x`, `y`, `width`, `height`, `widthMode`, `heightMode`, `hidden`, `text`, `src`, `style`, and `layout`. A `style` value of `null` removes that property. On a nested instance layer it may also set `componentId` (instance swap) and `values` (that nested instance's variant).
+- Edit the main component to change every instance. An instance's `children` are only for slot content.
+- A main may have a `description` string, shown in the assets panel and the swap picker.
+
+### Variants (component sets)
+
+- Variants are described by **variant properties**, like Figma's: entries of `props` with `"type": "variant"` and an ordered `values` list, such as `{ "id": "button-prop-size", "name": "Size", "type": "variant", "values": ["Small", "Large"] }`. A main with at least one is a component set.
+- The main itself is one variant; its combination is `"values": { "Size": "Small", "State": "Default" }`. A property it leaves out takes that property's first value.
+- `variants` lists the other combinations: `{ "id": "button-large", "values": { "Size": "Large", "State": "Default" }, "overrides": {} }`. A property a variant leaves out takes the main's value. No two variants (the main included) may share a combination, and every value must be in its property's `values`.
+- Variant `overrides` use the instance override shape, keyed by the main's layer ids; key the main's own id to change its root. Layers are shared by all variants: add or remove layers in the main, and use `"hidden": true`/`false` to show a layer in only some variants.
+- An instance picks a variant with `"values": { "Size": "Large" }` (properties left out take the main's value). If no variant has that combination, the closest one is shown and the editor warns. `"variant": "<variant id>"` also works; do not use both.
+- `"hoverVariant"` on the main (or on one instance) switches the instance while the pointer is over it, in the preview and export. Give either property values to change, `{ "State": "Hover" }` (keeps the instance's other values, so a Large button hovers to Large + Hover), or a fixed variant id.
+- Variant ids must be unique across all variants and breakpoints.
+- Older files whose variants have only a `name` still load: they become values of a "State" property (the main is "Default"). A variant written as `{ "id": "x", "name": "Size=Large, State=Hover", "overrides": {} }` gets those values.
+- Renaming a variant property or value means changing it everywhere: the property, the main's and variants' `values`, instances' `values`, `hoverVariant` objects, and `interactions` `from`/`to` objects.
+
+### Properties
+
+`props` lists the controls instances show. Each has a unique `id` and `name`. There are five types, as in Figma:
+
+| `type` | Fields | Instance stores |
+| --- | --- | --- |
+| `variant` | `values` | `values` on the instance |
+| `text` | `layer`: a `text` layer | `overrides.<layer>.text` |
+| `boolean` | `layer`: any layer | `overrides.<layer>.hidden` |
+| `swap` | `layer`: an `instance` layer inside the main; optional `preferred` component ids | `overrides.<layer>.componentId` |
+| `slot` | `layer`: a `frame` inside the main; optional `preferred` component ids | the instance's `children` |
+
+```json
+{
+  "id": "button", "type": "frame", "name": "Pill", "component": true, "x": 0, "y": 2400, "width": 140, "height": 44,
+  "widthMode": "hug", "heightMode": "hug", "style": { "background": "#ffffff", "borderRadius": 999 },
+  "layout": { "direction": "row", "gap": 8, "padding": 12, "align": "center", "justify": "center" },
+  "description": "Pill button in two sizes; the icon can be swapped",
+  "values": { "Size": "Small", "State": "Default" },
+  "hoverVariant": { "State": "Hover" },
+  "props": [
+    { "id": "button-prop-size", "name": "Size", "type": "variant", "values": ["Small", "Large"] },
+    { "id": "button-prop-state", "name": "State", "type": "variant", "values": ["Default", "Hover"] },
+    { "id": "button-prop-label", "name": "Label", "type": "text", "layer": "button-label" },
+    { "id": "button-prop-icon", "name": "Icon", "type": "swap", "layer": "button-icon", "preferred": ["icon-arrow", "icon-star"] },
+    { "id": "button-prop-show-icon", "name": "Show icon", "type": "boolean", "layer": "button-icon" }
+  ],
+  "variants": [
+    { "id": "button-large", "values": { "Size": "Large", "State": "Default" }, "overrides": { "button-label": { "style": { "fontSize": 18 } } } },
+    { "id": "button-small-hover", "values": { "Size": "Small", "State": "Hover" }, "overrides": { "button": { "style": { "background": "#c7d2fe" } } } },
+    { "id": "button-large-hover", "values": { "Size": "Large", "State": "Hover" }, "overrides": { "button": { "style": { "background": "#c7d2fe" } }, "button-label": { "style": { "fontSize": 18 } } } }
+  ],
+  "children": [
+    { "id": "button-label", "type": "text", "name": "Label", "x": 0, "y": 0, "width": 80, "height": 20, "widthMode": "hug", "heightMode": "hug", "text": "Get started" },
+    { "id": "button-icon", "type": "instance", "componentId": "icon-arrow", "name": "Icon", "x": 0, "y": 0, "width": 20, "height": 20 }
+  ]
+}
+```
+
+A Large instance with its own label, the star icon swapped in:
+
+```json
+{ "id": "signup-button", "type": "instance", "componentId": "button", "values": { "Size": "Large" }, "x": 0, "y": 0, "width": 140, "height": 44, "widthMode": "hug", "heightMode": "hug", "overrides": { "button-label": { "text": "Sign up" }, "button-icon": { "componentId": "icon-star" } } }
+```
+
+### Nested instances
+
+- A main may contain instances of other components. Inside an instance their layers are keyed `<nested layer>::<its layer>`: `"overrides": { "cta-button::button-label": { "text": "Contact" } }`.
+- `"expose": true` on a nested instance layer in the main shows that nested instance's properties in the outer instance's panel. Its choices are stored on the outer instance: variant values as `overrides.<nested>.values`, a swap of its swap property as `overrides["<nested>::<layer>"].componentId`, text and booleans as usual.
+
+### Slots
+
+- A `slot` property marks a frame of the main where each instance can put its own layers. Without content the instance shows the frame's own children from the main.
+- Slot content is the instance's `children`. Each child names its slot with `"slot": "<slot frame id>"` (it may be left out when the main has one slot). These are ordinary layers with their own unique ids, usually instances; they are edited like any other layer.
+
+```json
+{
+  "id": "about-cta", "type": "instance", "componentId": "cta", "x": 0, "y": 0, "width": 440, "height": 160, "heightMode": "hug",
+  "overrides": { "cta-button": { "values": { "Size": "Small" } }, "cta-button::button-icon": { "componentId": "icon-star" } },
+  "children": [
+    { "id": "about-cta-docs", "type": "instance", "componentId": "button", "slot": "cta-extra", "x": 0, "y": 0, "width": 120, "height": 40, "widthMode": "hug", "heightMode": "hug", "overrides": { "button-label": { "text": "Read docs" } } }
+  ]
+}
+```
+
+- An outer instance cannot fill the slots of an instance nested in its main; fill those slots in the main itself.
+
+## Breakpoints
+
+- A page frame's `breakpoints` lists smaller layouts of the same page: `[{ "id": "home-phone", "name": "Phone", "width": 390, "overrides": {} }]`.
+- Breakpoint `overrides` use the same shape as instance overrides, keyed by layer id. Text and images are shared by every breakpoint; change layout, size, visibility, and style there.
+- A breakpoint applies from its own width up to just below the next larger layout. The page frame's own `width` is the largest layout.
+- To restyle a layer inside an instance at one breakpoint, key the override with `<instance id>::<layer id>`.
+
+## Interactions and motion
+
+Effects play in the preview and in the exported site, not on the canvas. Every field below is plain JSON on a node; durations and delays are in milliseconds, offsets in pixels, and rotations in degrees.
+
+### Transitions
+
+Hover, press, appear, loop, page transitions, text effects, and variant changes all take the same `transition`:
+
+| Shape | Notes |
+| --- | --- |
+| `{ "type": "spring", "stiffness": 400, "damping": 30, "mass": 1, "delay": 0 }` | Physical spring. This is the default when a transition is left out of a variant change |
+| `{ "type": "spring", "duration": 400, "bounce": 0.2 }` | Time-based spring: settles in `duration`; `bounce` 0 to 1 |
+| `{ "type": "ease", "ease": "easeOut", "duration": 300, "delay": 0 }` | `ease` is `easeOut`, `easeIn`, `easeInOut`, `linear`, or cubic-bezier points `[0.2, 0.8, 0.2, 1]` |
+| `{ "type": "instant" }` | No animation |
+
+### Motion values
+
+Appear, loop, scroll transform, and text effects describe a look with `{ "opacity": 0, "x": 0, "y": 24, "scale": 0.9, "rotate": 0, "rotateX": 0, "rotateY": 0, "skew": 0 }`. Each value is relative to the layer's design; left out means unchanged.
+
+### Hover and press
+
+```json
+{ "hover": { "scale": 1.05, "y": -2, "x": 0, "rotate": 0, "opacity": 0.9, "background": "#222222", "boxShadow": "0px 8px 24px #00000040", "transition": { "type": "ease", "duration": 150 } },
+  "press": { "scale": 0.95 } }
+```
+
+Without `transition`, hover and press take 0.2 s.
+
+### Appear
+
+```json
+{ "appear": { "trigger": "inView", "preset": "slideUp", "threshold": 0.3, "offset": 0, "replay": true, "exit": { "opacity": 0 }, "transition": { "type": "spring", "duration": 600, "bounce": 0 } } }
+```
+
+- `trigger`: `load` plays when the page (or overlay) opens; `inView` when the layer scrolls into view (`scroll` is the older name). `threshold` is the share of the layer that must show (0 to 1), and `offset` how far inside the bottom of the window it must be.
+- `replay: true` plays again on every entry and goes to `exit` (or the starting state) when the layer leaves.
+- `preset` fills in the starting state: `fade`, `slideUp`, `slideDown`, `slideLeft`, `slideRight`, `scale`, `flip`. Values on the effect win over the preset.
+- `scrollDown` and `scrollUp` work the other way: the layer keeps its design and moves to the values while the page scrolls in that direction, for example a nav that hides on scroll down: `{ "trigger": "scrollDown", "y": -80 }`.
+- Older files with `duration` and `delay` and no `transition` keep their original curve.
+
+### Loop, scroll transform, scroll speed
+
+```json
+{ "loop": { "type": "mirror", "to": { "y": -10, "rotate": 5 }, "transition": { "type": "ease", "ease": "easeInOut", "duration": 1200 } } }
+{ "scrollTransform": { "trigger": "layer", "start": 0, "end": 1, "from": { "opacity": 0, "scale": 0.8 }, "to": { "opacity": 1, "scale": 1 } } }
+{ "scrollTransform": { "trigger": "page", "start": 0, "end": 800, "from": { "x": 0 }, "to": { "x": 300 } } }
+{ "scrollSpeed": 0.5 }
+```
+
+- `loop.type` is `loop` (restart) or `mirror` (back and forth).
+- `scrollTransform` follows the scroll: with `layer`, progress runs from 0 when the layer enters at the bottom of the window to 1 when it leaves at the top (`start`/`end` pick part of that range); with `page`, `start` and `end` are scroll positions in px.
+- `scrollSpeed` is parallax: `1` scrolls with the page, `0.5` at half speed, `1.5` faster.
+
+### Ticker and text effects
+
+```json
+{ "id": "logos", "type": "frame", "layout": { "direction": "row", "gap": 40, "padding": 0, "align": "center", "justify": "start" }, "ticker": { "speed": 60, "direction": "left", "hoverSpeed": 0 } }
+{ "id": "headline", "type": "text", "text": "Ship faster", "textEffect": { "split": "word", "stagger": 40, "trigger": "inView", "initial": { "opacity": 0, "y": 12 }, "transition": { "type": "spring", "duration": 500, "bounce": 0.1 } } }
+```
+
+- `ticker` works on stacks only. Its children scroll endlessly; `speed` is px per second, `direction` is `left`, `right`, `up`, or `down`, `gap` defaults to the stack's gap, and `hoverSpeed` is the speed under the pointer (`0` pauses).
+- `textEffect` works on text only: `split` is `char`, `word`, or `line`; `stagger` is the ms between pieces; `trigger` is `load` or `inView`, with `replay` as for appear.
+
+### Links, sections, and position
+
+```json
+{ "link": { "frame": "about" } }
+{ "link": { "frame": "home", "section": "pricing", "smooth": true, "offset": 64 } }
+{ "link": { "section": "pricing" } }
+{ "link": { "url": "https://example.com", "newTab": false } }
+{ "link": { "url": "tel:+82212345678" } }
+{ "link": { "overlay": "signup-modal" } }
+{ "link": { "close": true } }
+```
+
+- `section` is the id of a layer in that page (or this page when `frame` is left out). The page scrolls to it, smoothly unless `"smooth": false`, leaving `offset` px above it for a sticky nav.
+- `"scrollSection": "pricing"` on a frame names it for the URL: `site.html#pricing` opens the page at that section. Names have no spaces or `#`.
+- Web links open in a new tab unless `"newTab": false`. `mailto:` and `tel:` links work too.
+- `position` stops the automatic placement: `"sticky"` keeps a layer in its stack and sticks it to `pin.top` (default 0) while the page scrolls, as for a nav at the top of a page stack; `"fixed"` pins it to the window; `"absolute"` takes it out of its stack. `pin` is `{ "top", "right", "bottom", "left" }` in px; without `pin`, `x` and `y` are used. Sticky and fixed layers get `zIndex: 10` unless `style.zIndex` is set. On the canvas a fixed layer is shown at its pins inside its parent.
+
+```json
+{ "id": "nav", "type": "frame", "position": "sticky", "pin": { "top": 0 }, "widthMode": "fill", "x": 0, "y": 0, "width": 1280, "height": 64 }
+```
+
+### Overlays
+
+A top-level frame with `"overlay": true` is a modal: it is not a page, and `link: { "overlay": "<id>" }` (or a tap interaction) opens it over the current page. Give options as an object:
+
+```json
+{ "id": "signup-modal", "type": "frame", "x": 3000, "y": 0, "width": 420, "height": 300,
+  "overlay": { "placement": "center", "backdrop": "rgba(0,0,0,0.6)", "closeOnBackdrop": true, "closeOnEsc": true },
+  "appear": { "trigger": "load", "preset": "scale", "transition": { "type": "spring", "duration": 300, "bounce": 0.2 } },
+  "children": [{ "id": "signup-close", "type": "text", "text": "Close", "link": { "close": true }, "x": 0, "y": 0, "width": 60, "height": 20 }] }
+```
+
+`placement` is `center`, `top`, `bottom`, `left`, or `right`. Clicking the backdrop and pressing Esc close it unless set to `false`. Appear effects inside play each time it opens.
+
+### Page transitions and reduced motion
+
+```json
+{ "version": 2, "reducedMotion": "user", "pageTransition": { "type": "fade", "transition": { "type": "ease", "duration": 300 } }, "nodes": [] }
+```
+
+- `pageTransition` on a page frame sets how that page comes in; on the document it is the default for every page. `type` is `none`, `fade`, `slideLeft`, `slideRight`, `slideUp`, `push`, or `scale`. Browsers with the View Transitions API animate the old and new page together.
+- `reducedMotion`: `user` (default) follows the visitor's reduced-motion setting, `ignore` always animates, `always` always reduces. When reduced, as in Framer, only opacity animates: movement is skipped, loops and tickers stop, and page transitions other than `fade` are instant.
+
+### Variant interactions
+
+A main component (for all its instances) or one instance can change variant on its own. Like `hoverVariant`, `to` and `from` are a variant id or the property values to change, kept relative to the variant shown:
+
+```json
+{ "id": "accordion", "component": true, "...": "...",
+  "transition": { "type": "spring", "stiffness": 400, "damping": 30 },
+  "interactions": [
+    { "on": "tap", "to": { "State": "Open" } },
+    { "on": "press", "to": { "State": "Pressed" }, "transition": { "type": "instant" } },
+    { "on": "mouseEnter", "from": { "State": "Closed" }, "to": { "State": "Peek" } },
+    { "on": "mouseLeave", "from": { "State": "Peek" }, "to": { "State": "Closed" } },
+    { "on": "delay", "from": { "Slide": "1" }, "to": { "Slide": "2" }, "delay": 3000 },
+    { "on": "inView", "to": { "State": "Shown" }, "replay": true },
+    { "on": "scroll", "offset": 300, "to": { "Style": "Compact" } },
+    { "on": "tap", "overlay": "signup-modal" }
+  ] }
+```
+
+| `on` | What happens |
+| --- | --- |
+| `tap` | Goes to `to`. A second tap goes back unless `"toggle": false` (an interaction that leaves `to` wins over going back). With `overlay`, opens that overlay instead |
+| `press` | Shows `to` while the pointer is down |
+| `mouseEnter`, `mouseLeave` | One-way changes when the pointer enters or leaves; pair them to come back |
+| `delay` | After `delay` ms in `from`, goes to `to`; chain several for an auto-advancing carousel |
+| `inView` | When the instance scrolls into view; `replay: true` goes back when it leaves |
+| `scroll` | When the page is scrolled past `offset` px; goes back above it |
+
+- `from` limits an interaction to one variant; without it the interaction applies in any variant where `to` is a change.
+- Each interaction may have its own `transition`; otherwise the instance's or main's `transition`, otherwise the default spring. Position, size, color, and opacity of matching layers animate between variants; layers that only show in the new variant and changed text fade in.
+- An instance with `interactions` uses its own list instead of the main's. A tap is handled by the innermost instance that reacts to it.
+- Interactions are part of the main and its instances, not of variants or breakpoints. Opening a page again starts its instances over from their own variant.
+- Variant state CSS is computed against the page's largest layout, as for `hoverVariant`.
+
+## Text lint (문구 점검)
+
+The editor's 문구 점검 checks that copy fits, like ESLint for text. It renders the design at larger font sizes and with longer copy, then measures every text layer on every page, breakpoint, and variant. Rules are set for the whole document with a top-level `textLint`, and per layer with `lint`:
+
+```json
+{
+  "version": 2,
+  "textLint": {
+    "rules": { "max-lines": ["error", 2], "no-clip": "error", "no-overflow": "error", "no-escape": "warn", "min-font-size": ["warn", 12], "max-length": "off" },
+    "fontScales": [1, 1.5, 2],
+    "lengthScales": [1, 1.5]
+  },
+  "nodes": []
+}
+```
+
+- A rule is `"off"`, `"warn"`, `"error"`, or `[severity, number]` for rules that take a number. Omitted rules keep their defaults (shown above).
+- `max-lines` (lines), `no-clip` (a parent frame hides part of the copy), `no-overflow` (copy is bigger than its text box), `no-escape` (copy runs outside its parent frame), `min-font-size` (px), `max-length` (characters).
+- `fontScales` and `lengthScales` are the multiples of font size and copy length to check at, between 1 and 4. `min-font-size` and `max-length` are checked on the real design only.
+- On a text layer, `"lint": { "max-lines": 1 }` sets that rule's number for this layer (turning it on as an error if the document has it off); `"lint": { "no-escape": "off" }` or `["warn", 3]` sets it fully.
+- The check never changes the saved copy or fonts. When writing copy, keep it within the layer's `max-lines` and `max-length`.
+
+## Rules
+
+- Keep the existing nodes unless the request says to replace them.
+- Prefer stacks (`layout`) over hand-computed coordinates. Children of a stack ignore `x` and `y`, but those fields are still required; use 0.
+- For a page that adapts to the window, give the top-level frame a `layout` and its sections `"widthMode": "fill"`.
+- Later items in an array are drawn on top of earlier ones.
+- Make each `id` descriptive, for example `pricing-card-1-title`.
+- Keep the file valid JSON. An invalid file shows an error in the editor, which keeps its last valid state.

@@ -1,0 +1,166 @@
+//! MCP server (stdio) for Claude, Codex, and other agents. It edits the same design/page.json the
+//! Michelangelo app watches, so every change shows up in the open app (and can be undone there).
+
+mod core;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use michelangelo_shared::{atomic_write, design_file, seed_mcp, workspace_dir, GUIDE};
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListResourcesResult, ListToolsResult,
+    PaginatedRequestParams, ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, Resource, ResourceContents,
+    ServerCapabilities, ServerConfig, Tool,
+};
+use rmcp::service::RequestContext;
+use rmcp::{ErrorData as McpError, RoleServer, ServerHandler, ServiceExt};
+use serde_json::Value;
+
+const GUIDE_URI: &str = "michelangelo://guide";
+
+pub struct Michelangelo {
+    workspace: PathBuf,
+    file: PathBuf,
+    tools: Vec<Tool>,
+}
+
+impl Michelangelo {
+    pub fn new(workspace: PathBuf) -> anyhow::Result<Self> {
+        let tools = core::tools()
+            .map_err(anyhow::Error::msg)?
+            .into_iter()
+            .map(serde_json::from_value)
+            .collect::<Result<Vec<Tool>, _>>()?;
+        Ok(Self { file: design_file(&workspace), workspace, tools })
+    }
+
+    /// Reads the design, runs the tool in the JS core, and writes what it returns.
+    pub fn call(&self, name: &str, args: &Value) -> core::Outcome {
+        let fail = |text: String| core::Outcome { text, is_error: true, ..Default::default() };
+        if let Err(e) = seed_mcp(&self.workspace) {
+            return fail(format!("작업 폴더를 만들 수 없습니다: {e}"));
+        }
+        let text = match fs::read_to_string(&self.file) {
+            Ok(t) => t,
+            Err(e) => return fail(format!("파일을 읽을 수 없습니다: {e}")),
+        };
+        let export_file = (name == "export_html").then(|| {
+            let out = args.get("path").and_then(Value::as_str).unwrap_or("site.html");
+            resolve(&self.workspace, out).to_string_lossy().into_owned()
+        });
+        let ctx = core::ToolContext { design_file: &self.file.to_string_lossy(), guide: GUIDE, export_file: export_file.as_deref() };
+        let outcome = core::run_tool(name, args, &text, &ctx);
+        if let Some(next) = &outcome.write {
+            if let Err(e) = atomic_write(&self.file, next) {
+                return fail(format!("저장하지 못했습니다: {e}"));
+            }
+        }
+        if let (Some(html), Some(path)) = (&outcome.export_html, &export_file) {
+            if let Err(e) = fs::write(path, html) {
+                return fail(format!("내보내지 못했습니다: {e}"));
+            }
+        }
+        outcome
+    }
+}
+
+/// Like Node's `path.resolve(base, p)`: absolute paths win, `.` and `..` are folded.
+fn resolve(base: &Path, p: &str) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in base.join(p).components() {
+        match part {
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+impl ServerHandler for Michelangelo {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().enable_resources().build())
+            .with_server_info(Implementation::new("michelangelo", env!("CARGO_PKG_VERSION")))
+    }
+
+    async fn list_tools(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListToolsResult, McpError> {
+        Ok(ListToolsResult::with_all_items(self.tools.clone()))
+    }
+
+    async fn call_tool(&self, request: CallToolRequestParams, _context: RequestContext<RoleServer>) -> Result<CallToolResponse, McpError> {
+        let args = request.arguments.map(Value::Object).unwrap_or(Value::Null);
+        let outcome = self.call(&request.name, &args);
+        let content = vec![ContentBlock::text(outcome.text)];
+        Ok(if outcome.is_error { CallToolResult::error(content) } else { CallToolResult::success(content) }.into())
+    }
+
+    async fn list_resources(&self, _request: Option<PaginatedRequestParams>, _context: RequestContext<RoleServer>) -> Result<ListResourcesResult, McpError> {
+        Ok(ListResourcesResult::with_all_items(vec![Resource::new(GUIDE_URI, "guide").with_title("Design format guide").with_mime_type("text/markdown")]))
+    }
+
+    async fn read_resource(&self, request: ReadResourceRequestParams, _context: RequestContext<RoleServer>) -> Result<ReadResourceResponse, McpError> {
+        if request.uri != GUIDE_URI {
+            return Err(McpError::resource_not_found(format!("unknown resource {}", request.uri), None));
+        }
+        Ok(ReadResourceResult::new(vec![ResourceContents::text(GUIDE, GUIDE_URI).with_mime_type("text/markdown")]).into())
+    }
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> anyhow::Result<()> {
+    let server = Michelangelo::new(workspace_dir())?;
+    let service = server.serve(rmcp::transport::stdio()).await?;
+    service.waiting().await?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn read(ws: &Path) -> Value {
+        serde_json::from_str(&fs::read_to_string(design_file(ws)).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn tool_calls_seed_edit_and_export() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().join("ws");
+        let server = Michelangelo::new(ws.clone()).unwrap();
+        assert_eq!(server.tools.len(), 11);
+
+        let outline = server.call("get_outline", &json!({ "maxDepth": 1 }));
+        assert!(!outline.is_error && outline.text.contains("home"), "{}", outline.text);
+        assert!(ws.join("AGENTS.md").exists());
+
+        let added = server.call("add_layers", &json!({ "parentId": "hero", "layers": [{ "type": "text", "x": 0, "y": 0, "width": 10, "height": 10, "text": "Hi" }] }));
+        assert!(!added.is_error, "{}", added.text);
+        let id = added.text.trim_start_matches("추가함: ").to_string();
+        assert!(fs::read_to_string(design_file(&ws)).unwrap().contains(&id));
+
+        let before = read(&ws);
+        let rejected = server.call("update_layer", &json!({ "id": id, "changes": { "width": "wide" } }));
+        assert!(rejected.is_error);
+        assert_eq!(read(&ws), before, "a rejected edit leaves the file alone");
+
+        let exported = server.call("export_html", &json!({ "path": "out/../page.html" }));
+        assert!(!exported.is_error, "{}", exported.text);
+        assert_eq!(exported.text, format!("내보냄: {}", ws.join("page.html").display()));
+        assert!(fs::read_to_string(ws.join("page.html")).unwrap().contains("<html"));
+    }
+
+    #[test]
+    fn broken_file_is_reported_not_overwritten() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path();
+        fs::create_dir_all(ws.join("design")).unwrap();
+        fs::write(design_file(ws), "{ nope").unwrap();
+        let server = Michelangelo::new(ws.to_path_buf()).unwrap();
+        let r = server.call("delete_layers", &json!({ "ids": ["home"] }));
+        assert!(r.is_error && r.text.starts_with("현재 파일이 올바르지 않아"), "{}", r.text);
+        assert_eq!(fs::read_to_string(design_file(ws)).unwrap(), "{ nope");
+    }
+}

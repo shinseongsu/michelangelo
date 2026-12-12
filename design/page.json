@@ -1,0 +1,393 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "home",
+      "type": "frame",
+      "name": "Home",
+      "x": 0,
+      "y": 0,
+      "width": 1280,
+      "height": 900,
+      "heightMode": "hug",
+      "style": { "background": "#0b0b0f" },
+      "layout": { "direction": "column", "gap": 0, "padding": 0, "align": "start", "justify": "start" },
+      "breakpoints": [
+        {
+          "id": "home-tablet",
+          "name": "Tablet",
+          "width": 810,
+          "overrides": {
+            "hero": { "layout": { "direction": "column", "gap": 24, "padding": 64, "align": "center", "justify": "start" } },
+            "hero-title": { "style": { "fontSize": 52 } },
+            "features": { "layout": { "direction": "row", "gap": 16, "padding": 32, "align": "start", "justify": "start" } }
+          }
+        },
+        {
+          "id": "home-phone",
+          "name": "Phone",
+          "width": 390,
+          "overrides": {
+            "nav": { "layout": { "direction": "row", "gap": 16, "padding": 16, "align": "center", "justify": "between" } },
+            "hero": { "layout": { "direction": "column", "gap": 20, "padding": 32, "align": "start", "justify": "start" } },
+            "hero-title": { "style": { "fontSize": 36, "letterSpacing": -1 } },
+            "hero-subtitle": { "widthMode": "fill", "style": { "fontSize": 16 } },
+            "features": { "layout": { "direction": "column", "gap": 12, "padding": 16, "align": "start", "justify": "start" } }
+          }
+        }
+      ],
+      "children": [
+        {
+          "id": "nav",
+          "type": "frame",
+          "name": "Nav",
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 72,
+          "widthMode": "fill",
+          "layout": { "direction": "row", "gap": 24, "padding": 24, "align": "center", "justify": "between" },
+          "children": [
+            { "id": "nav-logo", "type": "text", "name": "Logo", "x": 0, "y": 0, "width": 80, "height": 24, "widthMode": "hug", "heightMode": "hug", "text": "Acme", "style": { "color": "#ffffff", "fontSize": 20, "fontWeight": 700 } },
+            {
+              "id": "nav-about",
+              "type": "text",
+              "name": "About link",
+              "x": 0,
+              "y": 0,
+              "width": 80,
+              "height": 24,
+              "widthMode": "hug",
+              "heightMode": "hug",
+              "text": "About",
+              "link": { "frame": "about" },
+              "hover": { "opacity": 0.6 },
+              "style": { "color": "#d4d4d8", "fontSize": 15, "fontWeight": 500 }
+            }
+          ]
+        },
+        {
+          "id": "hero",
+          "type": "frame",
+          "name": "Hero",
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 480,
+          "widthMode": "fill",
+          "heightMode": "hug",
+          "layout": { "direction": "column", "gap": 28, "padding": 120, "align": "center", "justify": "start" },
+          "children": [
+            {
+              "id": "hero-title",
+              "type": "text",
+              "name": "Title",
+              "x": 0,
+              "y": 0,
+              "width": 800,
+              "height": 80,
+              "widthMode": "hug",
+              "heightMode": "hug",
+              "text": "Build pages visually",
+              "appear": { "trigger": "load", "opacity": 0, "y": 32, "duration": 700 },
+              "style": { "color": "#ffffff", "fontSize": 72, "fontWeight": 800, "letterSpacing": -2 }
+            },
+            {
+              "id": "hero-subtitle",
+              "type": "text",
+              "name": "Subtitle",
+              "x": 0,
+              "y": 0,
+              "width": 600,
+              "height": 30,
+              "widthMode": "hug",
+              "heightMode": "hug",
+              "text": "Edit on the canvas, or ask Claude and Codex to change design/page.json.",
+              "appear": { "trigger": "load", "opacity": 0, "y": 32, "duration": 700, "delay": 120 },
+              "style": { "color": "#a1a1aa", "fontSize": 20 }
+            },
+            {
+              "id": "hero-button",
+              "type": "frame",
+              "name": "Button",
+              "x": 0,
+              "y": 0,
+              "width": 160,
+              "height": 52,
+              "widthMode": "hug",
+              "heightMode": "hug",
+              "link": { "frame": "about" },
+              "hover": { "scale": 1.05 },
+              "appear": { "trigger": "load", "opacity": 0, "y": 32, "duration": 700, "delay": 240 },
+              "style": { "background": "#ffffff", "borderRadius": 999 },
+              "layout": { "direction": "row", "gap": 0, "padding": 16, "align": "center", "justify": "center" },
+              "children": [
+                { "id": "hero-button-label", "type": "text", "name": "Label", "x": 0, "y": 0, "width": 100, "height": 20, "widthMode": "hug", "heightMode": "hug", "text": "Learn more", "style": { "color": "#0b0b0f", "fontSize": 16, "fontWeight": 600 } }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "features",
+          "type": "frame",
+          "name": "Features",
+          "x": 0,
+          "y": 0,
+          "width": 1280,
+          "height": 240,
+          "widthMode": "fill",
+          "heightMode": "hug",
+          "layout": { "direction": "row", "gap": 24, "padding": 64, "align": "start", "justify": "start" },
+          "children": [
+            {
+              "id": "feature-1",
+              "type": "instance",
+              "componentId": "card",
+              "name": "Card",
+              "x": 0,
+              "y": 0,
+              "width": 360,
+              "height": 160,
+              "widthMode": "fill",
+              "heightMode": "hug",
+              "overrides": { "card-title": { "text": "Visual editing" }, "card-body": { "text": "Drag, resize, and stack layers on an infinite canvas." } }
+            },
+            {
+              "id": "feature-2",
+              "type": "instance",
+              "componentId": "card",
+              "name": "Card",
+              "x": 0,
+              "y": 0,
+              "width": 360,
+              "height": 160,
+              "widthMode": "fill",
+              "heightMode": "hug",
+              "overrides": { "card-title": { "text": "AI friendly" }, "card-body": { "text": "Claude and Codex edit the same JSON file you do." } }
+            },
+            {
+              "id": "feature-3",
+              "type": "instance",
+              "componentId": "card",
+              "name": "Card",
+              "values": { "State": "Featured" },
+              "x": 0,
+              "y": 0,
+              "width": 360,
+              "height": 160,
+              "widthMode": "fill",
+              "heightMode": "hug",
+              "overrides": { "card-title": { "text": "Responsive" }, "card-body": { "text": "Tablet and phone layouts override only what changes." }, "card-badge": { "text": "Pro" } }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "about",
+      "type": "frame",
+      "name": "About",
+      "x": 0,
+      "y": 1100,
+      "width": 1280,
+      "height": 760,
+      "style": { "background": "#ffffff" },
+      "layout": { "direction": "column", "gap": 20, "padding": 96, "align": "start", "justify": "start" },
+      "children": [
+        { "id": "about-title", "type": "text", "name": "Title", "x": 0, "y": 0, "width": 400, "height": 60, "widthMode": "hug", "heightMode": "hug", "text": "About", "style": { "color": "#0b0b0f", "fontSize": 56, "fontWeight": 800 } },
+        {
+          "id": "about-back",
+          "type": "text",
+          "name": "Back link",
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 24,
+          "widthMode": "hug",
+          "heightMode": "hug",
+          "text": "← Home",
+          "link": { "frame": "home" },
+          "hover": { "opacity": 0.6 },
+          "style": { "color": "#2563eb", "fontSize": 18, "fontWeight": 500 }
+        },
+        {
+          "id": "about-cta",
+          "type": "instance",
+          "componentId": "cta",
+          "name": "CTA",
+          "x": 0,
+          "y": 0,
+          "width": 440,
+          "height": 160,
+          "heightMode": "hug",
+          "overrides": { "cta-title": { "text": "Talk to us" }, "cta-button": { "values": { "Size": "Small" } }, "cta-button::button-label": { "text": "Contact" }, "cta-button::button-icon": { "componentId": "icon-star" } },
+          "children": [
+            {
+              "id": "about-cta-docs",
+              "type": "instance",
+              "componentId": "button",
+              "name": "Docs pill",
+              "slot": "cta-extra",
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "widthMode": "hug",
+              "heightMode": "hug",
+              "overrides": { "button-label": { "text": "Read docs" }, "button-icon": { "hidden": true } }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "card",
+      "type": "frame",
+      "name": "Card",
+      "component": true,
+      "x": 0,
+      "y": 2000,
+      "width": 360,
+      "height": 160,
+      "heightMode": "hug",
+      "style": { "background": "#18181b", "borderRadius": 16, "border": "1px solid #27272a" },
+      "hover": { "y": -4 },
+      "layout": { "direction": "column", "gap": 8, "padding": 24, "align": "start", "justify": "start" },
+      "hoverVariant": "card-hover",
+      "variants": [
+        { "id": "card-hover", "values": { "State": "Hover" }, "overrides": { "card": { "style": { "background": "#27272a", "border": "1px solid #52525b" } }, "card-title": { "style": { "color": "#a5b4fc" } } } },
+        { "id": "card-featured", "values": { "State": "Featured" }, "overrides": { "card": { "style": { "background": "#1e1b4b", "border": "1px solid #6366f1" } }, "card-badge": { "hidden": false } } }
+      ],
+      "props": [
+        { "id": "card-prop-state", "name": "State", "type": "variant", "values": ["Default", "Hover", "Featured"] },
+        { "id": "card-prop-title", "name": "Title", "type": "text", "layer": "card-title" },
+        { "id": "card-prop-body", "name": "Body", "type": "text", "layer": "card-body" },
+        { "id": "card-prop-badge", "name": "Badge", "type": "boolean", "layer": "card-badge" }
+      ],
+      "children": [
+        {
+          "id": "card-badge",
+          "type": "text",
+          "name": "Badge",
+          "x": 0,
+          "y": 0,
+          "width": 40,
+          "height": 20,
+          "widthMode": "hug",
+          "heightMode": "hug",
+          "hidden": true,
+          "text": "New",
+          "style": { "color": "#ffffff", "background": "#6366f1", "fontSize": 12, "fontWeight": 600, "padding": "2px 8px", "borderRadius": 999 }
+        },
+        { "id": "card-title", "type": "text", "name": "Title", "x": 0, "y": 0, "width": 312, "height": 24, "widthMode": "fill", "heightMode": "hug", "text": "Card title", "style": { "color": "#ffffff", "fontSize": 20, "fontWeight": 600 } },
+        { "id": "card-body", "type": "text", "name": "Body", "x": 0, "y": 0, "width": 312, "height": 40, "widthMode": "fill", "heightMode": "hug", "text": "Card description", "style": { "color": "#a1a1aa", "fontSize": 15, "lineHeight": 1.5 } }
+      ]
+    },
+    {
+      "id": "icon-arrow",
+      "type": "frame",
+      "name": "Icon / Arrow",
+      "component": true,
+      "x": 2000,
+      "y": 1200,
+      "width": 20,
+      "height": 20,
+      "layout": { "direction": "row", "gap": 0, "padding": 0, "align": "center", "justify": "center" },
+      "children": [
+        { "id": "icon-arrow-glyph", "type": "text", "name": "Glyph", "x": 0, "y": 0, "width": 16, "height": 20, "widthMode": "hug", "heightMode": "hug", "text": "→", "style": { "color": "#0b0b0f", "fontSize": 16, "fontWeight": 700 } }
+      ]
+    },
+    {
+      "id": "icon-star",
+      "type": "frame",
+      "name": "Icon / Star",
+      "component": true,
+      "x": 2000,
+      "y": 1270,
+      "width": 20,
+      "height": 20,
+      "layout": { "direction": "row", "gap": 0, "padding": 0, "align": "center", "justify": "center" },
+      "children": [
+        { "id": "icon-star-glyph", "type": "text", "name": "Glyph", "x": 0, "y": 0, "width": 16, "height": 20, "widthMode": "hug", "heightMode": "hug", "text": "★", "style": { "color": "#0b0b0f", "fontSize": 16, "fontWeight": 700 } }
+      ]
+    },
+    {
+      "id": "button",
+      "type": "frame",
+      "name": "Pill",
+      "component": true,
+      "x": 2160,
+      "y": 1200,
+      "width": 140,
+      "height": 44,
+      "widthMode": "hug",
+      "heightMode": "hug",
+      "description": "Pill button in two sizes; the icon can be swapped",
+      "style": { "background": "#ffffff", "borderRadius": 999, "border": "1px solid #c7d2fe" },
+      "layout": { "direction": "row", "gap": 8, "padding": 12, "align": "center", "justify": "center" },
+      "values": { "Size": "Small", "State": "Default" },
+      "hoverVariant": { "State": "Hover" },
+      "props": [
+        { "id": "button-prop-size", "name": "Size", "type": "variant", "values": ["Small", "Large"] },
+        { "id": "button-prop-state", "name": "State", "type": "variant", "values": ["Default", "Hover"] },
+        { "id": "button-prop-label", "name": "Label", "type": "text", "layer": "button-label" },
+        { "id": "button-prop-icon", "name": "Icon", "type": "swap", "layer": "button-icon", "preferred": ["icon-arrow", "icon-star"] },
+        { "id": "button-prop-show-icon", "name": "Show icon", "type": "boolean", "layer": "button-icon" }
+      ],
+      "variants": [
+        {
+          "id": "button-large",
+          "values": { "Size": "Large", "State": "Default" },
+          "overrides": { "button": { "layout": { "direction": "row", "gap": 10, "padding": 18, "align": "center", "justify": "center" } }, "button-label": { "style": { "fontSize": 18 } } }
+        },
+        { "id": "button-small-hover", "values": { "Size": "Small", "State": "Hover" }, "overrides": { "button": { "style": { "background": "#c7d2fe" } } } },
+        {
+          "id": "button-large-hover",
+          "values": { "Size": "Large", "State": "Hover" },
+          "overrides": { "button": { "style": { "background": "#c7d2fe" }, "layout": { "direction": "row", "gap": 10, "padding": 18, "align": "center", "justify": "center" } }, "button-label": { "style": { "fontSize": 18 } } }
+        }
+      ],
+      "children": [
+        { "id": "button-label", "type": "text", "name": "Label", "x": 0, "y": 0, "width": 80, "height": 20, "widthMode": "hug", "heightMode": "hug", "text": "Get started", "style": { "color": "#0b0b0f", "fontSize": 15, "fontWeight": 600 } },
+        { "id": "button-icon", "type": "instance", "componentId": "icon-arrow", "name": "Icon", "x": 0, "y": 0, "width": 20, "height": 20 }
+      ]
+    },
+    {
+      "id": "cta",
+      "type": "frame",
+      "name": "CTA",
+      "component": true,
+      "x": 2000,
+      "y": 1500,
+      "width": 440,
+      "height": 160,
+      "heightMode": "hug",
+      "description": "Call to action: its button's properties are exposed, and Extra is a slot",
+      "style": { "background": "#eef2ff", "borderRadius": 16 },
+      "layout": { "direction": "column", "gap": 12, "padding": 24, "align": "start", "justify": "start" },
+      "props": [
+        { "id": "cta-prop-title", "name": "Title", "type": "text", "layer": "cta-title" },
+        { "id": "cta-prop-extra", "name": "Extra", "type": "slot", "layer": "cta-extra", "preferred": ["button"] }
+      ],
+      "children": [
+        { "id": "cta-title", "type": "text", "name": "Title", "x": 0, "y": 0, "width": 200, "height": 28, "widthMode": "hug", "heightMode": "hug", "text": "Ready to build?", "style": { "color": "#1e1b4b", "fontSize": 22, "fontWeight": 700 } },
+        { "id": "cta-button", "type": "instance", "componentId": "button", "name": "Action", "expose": true, "x": 0, "y": 0, "width": 140, "height": 44, "widthMode": "hug", "heightMode": "hug", "values": { "Size": "Large" } },
+        {
+          "id": "cta-extra",
+          "type": "frame",
+          "name": "Extra",
+          "x": 0,
+          "y": 0,
+          "width": 392,
+          "height": 24,
+          "widthMode": "fill",
+          "heightMode": "hug",
+          "layout": { "direction": "row", "gap": 8, "padding": 0, "align": "center", "justify": "start" },
+          "children": [
+            { "id": "cta-extra-hint", "type": "text", "name": "Hint", "x": 0, "y": 0, "width": 160, "height": 18, "widthMode": "hug", "heightMode": "hug", "text": "Extra content goes here", "style": { "color": "#6366f1", "fontSize": 13 } }
+          ]
+        }
+      ]
+    }
+  ]
+}

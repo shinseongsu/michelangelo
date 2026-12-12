@@ -1,0 +1,19 @@
+[package]
+name = "michelangelo-mcp"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "michelangelo-mcp"
+path = "src/main.rs"
+
+[dependencies]
+michelangelo-shared = { path = "../shared" }
+rmcp = { version = "3", features = ["server", "transport-io"] }
+rquickjs = "0.14"
+tokio = { version = "1", features = ["macros", "rt", "io-std"] }
+serde_json = "1"
+anyhow = "1"
+
+[dev-dependencies]
+tempfile = "3"
