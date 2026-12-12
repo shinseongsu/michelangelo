@@ -15,6 +15,8 @@ import {
   isInContext, overrideOf, resetOverride, resolveView,
 } from './resolve';
 import type { Store } from './useDesignDoc';
+import { styleColor, styleNumber, tokenRef } from './tokens';
+import { TokenPick, TokensSection } from './TokensPanel';
 
 function parseShadow(value: unknown) {
   const m = typeof value === 'string' ? value.match(/^(-?\d+)px (-?\d+)px (\d+)px (#[0-9a-f]{6})/i) : null;
@@ -145,7 +147,14 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
     store.commit(next);
   };
 
-  const patchLayout = (change: Partial<Layout>) => node?.layout && patch({ layout: { ...node.layout, ...change } });
+  /** Changing the gap or padding number detaches a design value bound to it in `style`. */
+  const patchLayout = (change: Partial<Layout>) => node?.layout && edit((n) => {
+    const bound = (['gap', 'padding'] as const).filter((k) => k in change && tokenRef(n.style?.[k]));
+    if (!bound.length) return { ...n, layout: { ...node.layout!, ...change } };
+    const style = { ...n.style };
+    bound.forEach((k) => delete style[k]);
+    return { ...n, layout: { ...node.layout!, ...change }, style };
+  });
 
   const sizingSelect = (axis: 'widthMode' | 'heightMode') => (
     <select aria-label={axis === 'widthMode' ? '너비 방식' : '높이 방식'} value={node?.[axis] ?? 'fixed'} onChange={(e) => patch({ [axis]: e.target.value as Sizing })}>
@@ -168,6 +177,7 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
         <button role="tab" aria-selected={tab === 'prototype'} className={tab === 'prototype' ? 'active' : ''} onClick={() => setTab('prototype')}>인터랙션</button>
       </div>
       {!node && <p className="empty">요소를 선택하면 속성이 표시됩니다</p>}
+      {!node && tab === 'design' && <TokensSection doc={doc} store={store} />}
       {node && (inActive || isComposite(node.id)) && (
         <div className={`context-banner ${!inActive ? 'instance' : active!.kind === 'variant' ? 'variant' : ''}`}>
           <span>
@@ -263,9 +273,13 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
                       })}
                     </div>
                     <div className="stack">
-                      <NumberField label="간격" value={node.layout.gap} min={0} onChange={(gap) => patchLayout({ gap })} />
-                      <NumberField label="여백" value={node.layout.padding} min={0} onChange={(padding) => patchLayout({ padding })} />
+                      <NumberField label="간격" value={styleNumber(doc, style.gap, node.layout.gap)} min={0} onChange={(gap) => patchLayout({ gap })} />
+                      <NumberField label="여백" value={styleNumber(doc, style.padding, node.layout.padding)} min={0} onChange={(padding) => patchLayout({ padding })} />
                     </div>
+                  </div>
+                  <div className="row">
+                    <TokenPick doc={doc} kind="number" label="간격" value={style.gap} onChange={(v) => (typeof v === 'number' ? patchLayout({ gap: v }) : setStyle('gap', v))} />
+                    <TokenPick doc={doc} kind="number" label="여백" value={style.padding} onChange={(v) => (typeof v === 'number' ? patchLayout({ padding: v }) : setStyle('padding', v))} />
                   </div>
                 </>
               )}
@@ -274,8 +288,9 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
           <Section title="모양">
             <div className="row">
               <NumberField label="투명" value={Number(style.opacity ?? 1)} min={0} step={0.01} onChange={(v) => setStyle('opacity', Math.min(1, v))} />
-              {node.type !== 'ellipse' && node.type !== 'text' && <NumberField label="모서리" value={Number(style.borderRadius ?? 0)} min={0} onChange={(v) => setStyle('borderRadius', v)} />}
+              {node.type !== 'ellipse' && node.type !== 'text' && <NumberField label="모서리" value={styleNumber(doc, style.borderRadius, 0)} min={0} onChange={(v) => setStyle('borderRadius', v)} />}
             </div>
+            {node.type !== 'ellipse' && node.type !== 'text' && <TokenPick doc={doc} kind="number" label="모서리" value={style.borderRadius} onChange={(v) => setStyle('borderRadius', v)} />}
           </Section>
           {node.type === 'text' && (
             <Section title="타이포그래피" action={owner ? <BindButton ctx={ctx} layerId={node.id} type="text" label="속성 적용" /> : undefined}>
@@ -307,16 +322,18 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
           <MediaSection node={node} patch={patch} />
           {node.type !== 'image' && (
             <Section title="채우기" action={fill === undefined ? <AddButton label="채우기 추가" onClick={() => setStyle(fillKey, '#d9d9d9')} /> : <RemoveButton label="채우기 제거" onClick={() => setStyle(fillKey, undefined)} />}>
-              {fill !== undefined && <ColorField label="채우기" value={String(fill)} onChange={(v) => setStyle(fillKey, v)} />}
+              {fill !== undefined && <ColorField label="채우기" value={String(fill)} swatch={styleColor(doc, fill)} onChange={(v) => setStyle(fillKey, v)} />}
+              {fill !== undefined && <TokenPick doc={doc} kind="color" label="채우기" value={fill} onChange={(v) => setStyle(fillKey, v)} />}
             </Section>
           )}
           <Section title="테두리" action={style.border === undefined ? <AddButton label="테두리 추가" onClick={() => setStyle('border', '1px solid #000000')} /> : <RemoveButton label="테두리 제거" onClick={() => setStyle('border', undefined)} />}>
             {style.border !== undefined && (
               <div className="row">
-                <ColorField label="테두리 색" value={stroke.color} onChange={(v) => setStyle('border', `${stroke.width}px solid ${v}`)} />
+                <ColorField label="테두리 색" value={stroke.color} swatch={styleColor(doc, stroke.color)} onChange={(v) => setStyle('border', `${stroke.width}px solid ${v}`)} />
                 <NumberField label="두께" value={stroke.width} min={0} onChange={(v) => setStyle('border', `${v}px solid ${stroke.color}`)} />
               </div>
             )}
+            {style.border !== undefined && <TokenPick doc={doc} kind="color" label="테두리 색" value={stroke.color} onChange={(v) => setStyle('border', `${stroke.width}px solid ${v}`)} />}
           </Section>
           <Section title="그림자" action={style.boxShadow === undefined ? <AddButton label="그림자 추가" onClick={() => setStyle('boxShadow', '0px 4px 16px #000000')} /> : <RemoveButton label="그림자 제거" onClick={() => setStyle('boxShadow', undefined)} />}>
             {style.boxShadow !== undefined && (

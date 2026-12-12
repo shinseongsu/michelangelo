@@ -4,6 +4,7 @@ import type { Timing } from './motion';
 import { breakpointView, expand } from './resolve';
 import { RUNTIME } from './runtime';
 import { isMedia, lottieAspect, mediaOptions, mediaSrc } from './media';
+import { tokenRef, variableCss } from './tokens';
 
 export type Css = Record<string, string | number>;
 
@@ -46,7 +47,11 @@ export function nodeCss(node: DesignNode, parent?: DesignNode, site = false): Cs
       else Object.assign(css, { flex: '1 1 0', height: 'auto', minHeight: 0 });
     }
   }
-  if (node.layout) Object.assign(css, layoutCss(node.layout));
+  if (node.layout) {
+    Object.assign(css, layoutCss(node.layout));
+    // A gap or padding bound to a design value in `style` wins over the stack's number.
+    for (const key of ['gap', 'padding'] as const) if (tokenRef(node.style?.[key])) css[key] = node.style![key];
+  }
   if (node.type === 'ellipse') css.borderRadius = '50%';
   if (node.type === 'text') css.whiteSpace = width === 'hug' ? 'pre' : 'pre-wrap';
   if (node.type === 'image' || isMedia(node.type)) css.overflow = 'hidden';
@@ -390,7 +395,7 @@ export function exportHtml(doc: DesignDoc, startId?: string): string {
   return `<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(pages[0]?.name ?? 'Site')}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<style>*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif}a{color:inherit;text-decoration:none}.off{display:none!important}${SITE_CSS}${baseRules.join('')}${media}</style>
+<style>${doc.tokens?.length ? `:root{${variableCss(doc)}}` : ''}*{box-sizing:border-box}body{margin:0;font-family:Inter,system-ui,sans-serif}a{color:inherit;text-decoration:none}.off{display:none!important}${SITE_CSS}${baseRules.join('')}${media}</style>
 </head><body data-start="${escapeHtml(start)}" data-rm="${reduced}">
 ${body}
 ${overlayHtml}

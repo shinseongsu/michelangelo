@@ -46,11 +46,12 @@ export function NumberField({ label, value, onChange, min, step = 1, aria }: { l
 
 export const toHex = (value: unknown) => (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000');
 
-export function ColorField({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
+/** `swatch` is the color the value shows, when it is not a plain hex color (such as a design value binding). */
+export function ColorField({ value, onChange, label, swatch }: { value: string; onChange: (v: string) => void; label: string; swatch?: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <div className="color-field">
-      <input type="color" aria-label={`${label} 색상 선택`} value={toHex(value)} onChange={(e) => onChange(e.target.value)} />
+      <input type="color" aria-label={`${label} 색상 선택`} value={toHex(swatch ?? value)} onChange={(e) => onChange(e.target.value)} />
       <input
         aria-label={label}
         value={draft ?? value}

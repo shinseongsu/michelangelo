@@ -104,4 +104,21 @@ mod tests {
         assert_eq!(run_tool("get_guide", &Value::Null, text, &CTX).text, "GUIDE");
         assert!(run_tool("nope", &Value::Null, text, &CTX).is_error);
     }
+
+    #[test]
+    fn number_tokens_stay_numbers() {
+        let doc = |value: Value| json!({ "version": 2, "tokens": [{ "id": "space", "name": "Space", "kind": "number", "value": value }], "nodes": [] }).to_string();
+        let ok = run_tool("validate", &json!({}), &doc(json!(4)), &CTX);
+        assert_eq!((ok.is_error, ok.text.as_str()), (false, "문제 없음"));
+        let legacy = run_tool("validate", &json!({}), &doc(json!("4")), &CTX);
+        assert!(!legacy.is_error && legacy.text.contains("tokens[0].value: 숫자를 문자열"), "{}", legacy.text);
+        let bad = run_tool("validate", &json!({}), &doc(json!("4px")), &CTX);
+        assert!(bad.is_error && bad.text.starts_with("tokens[0].value:"), "{}", bad.text);
+
+        let added = run_tool("add_layers", &json!({ "parentId": null, "layers": [{ "type": "frame", "x": 0, "y": 0, "width": 10, "height": 10, "style": { "borderRadius": "var(--token-space)" } }] }), &doc(json!(4)), &CTX);
+        let saved: Value = serde_json::from_str(&added.write.unwrap()).unwrap();
+        assert_eq!(saved["tokens"][0]["value"], json!(4));
+        let html = run_tool("export_html", &json!({}), &doc(json!(4)), &CTX).export_html.unwrap();
+        assert!(html.contains(":root{--token-space:4px}"));
+    }
 }

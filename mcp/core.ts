@@ -1,4 +1,4 @@
-import { canvasPages, findNode, insertNodes, moveNode, nodesOnPage, parseDoc, removeNodes } from '../src/doc';
+import { canvasPages, docWarnings, findNode, insertNodes, moveNode, nodesOnPage, parseDoc, removeNodes } from '../src/doc';
 import type { DesignDoc, DesignNode } from '../src/doc';
 import { exportHtml } from '../src/render';
 
@@ -218,7 +218,13 @@ function mutate(doc: DesignDoc | undefined, errors: string[], change: (doc: Desi
   const text = `${JSON.stringify(next, null, 2)}\n`;
   const checked = parseDoc(text);
   if (checked.errors.length) return fail(`저장하지 않았습니다. 결과가 올바르지 않습니다:\n${checked.errors.join('\n')}`);
-  return { text: message, write: text };
+  return { text: withWarnings(message, checked.doc!), write: text };
+}
+
+/** Adds what `validate` would warn about, so an agent sees it right after an edit. */
+function withWarnings(text: string, doc: DesignDoc): string {
+  const warnings = docWarnings(doc);
+  return warnings.length ? `${text}\n경고 ${warnings.length}개:\n${warnings.join('\n')}` : text;
 }
 
 type Args = Record<string, any>;
@@ -295,7 +301,7 @@ export function runTool(name: string, args: Args | undefined, fileText: string, 
         return '문서를 교체함';
       });
     case 'validate':
-      return errors.length ? fail(errors.join('\n')) : ok('문제 없음');
+      return errors.length ? fail(errors.join('\n')) : ok(withWarnings('문제 없음', doc!));
     case 'export_html':
       if (!doc) return fail(errors.join('\n'));
       if (!ctx.exportFile) return fail('내보낼 경로가 없습니다');

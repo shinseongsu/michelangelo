@@ -23,6 +23,7 @@
     "src",
     "server",
     "vite.config.ts",
-    "mcp"
+    "mcp",
+    "test"
   ]
 }

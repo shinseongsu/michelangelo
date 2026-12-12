@@ -335,3 +335,13 @@ The editor's 문구 점검 checks that copy fits, like ESLint for text. It rende
 - Later items in an array are drawn on top of earlier ones.
 - Make each `id` descriptive, for example `pricing-card-1-title`.
 - Keep the file valid JSON. An invalid file shows an error in the editor, which keeps its last valid state.
+
+## Design values and themes
+
+The document may contain `tokens: [{ "id": "brand", "name": "Brand", "kind": "color", "value": "#6366f1", "dark": "#a5b4fc" }]` and `theme: "light" | "dark"`. Token kind is `color`, `number` (px), or `string`. Bind a style property with `"var(--token-brand)"`. Gap/padding token bindings in `style` override the numeric layout value; changing that numeric control detaches the binding.
+
+- IDs must be unique and contain only letters, digits, underscores, or hyphens.
+- A `number` token's `value` and `dark` are JSON numbers without a unit: `{ "id": "space-small", "name": "Space S", "kind": "number", "value": 8 }` becomes `8px`. A number written as a string (`"8"`) still works, but `validate` warns; write `8`. `color` and `string` values are strings.
+- `dark` is optional; with `theme: "dark"` a token with `dark` uses it, others keep `value`.
+- Each token becomes the CSS variable `--token-<id>` in the editor, the preview, and the exported HTML (`:root`).
+- `validate` reports token errors with their JSON path (such as `tokens[3].value`) and lists warnings, such as a style that names a token the document does not have.

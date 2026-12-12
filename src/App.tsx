@@ -18,6 +18,7 @@ import type { RuleId, StressOptions, TextLintConfig } from './textCheck';
 import { TextCheckPanel } from './TextCheckPanel';
 import { transport } from './transport';
 import { useDesignDoc } from './useDesignDoc';
+import { tokenVariables } from './tokens';
 import { isDesktop, workspace } from './workspace';
 import { captureFrame, coverFrame } from './cover';
 import { benchRequested, benchRunning, lastInput, onRender, runBench } from './perf';
@@ -111,6 +112,16 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     setPickedSet(null);
     fitted.current = false;
   });
+
+  // Design values are CSS variables on the page root, so the canvas, thumbnails, and captures all resolve them.
+  const tokens = doc?.tokens;
+  const theme = doc?.theme;
+  useEffect(() => {
+    const vars = tokenVariables({ tokens, theme });
+    const root = document.documentElement.style;
+    for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
+    return () => Object.keys(vars).forEach((k) => root.removeProperty(k));
+  }, [tokens, theme]);
 
   // A layer added to the canvas while another page is open belongs to that page.
   const knownTop = useRef<Set<string> | null>(null);

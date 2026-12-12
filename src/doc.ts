@@ -1,6 +1,8 @@
 import { mediaErrors } from './media';
 import { motionErrors, pageTransitionErrors } from './motion';
 import type { APPEAR_PRESETS, APPEAR_TRIGGERS, INTERACTION_TRIGGERS, PAGE_TRANSITIONS } from './motion';
+import { missingTokenRefs, tokenIssues } from './tokens';
+import type { Theme, Token } from './tokens';
 
 export type NodeType = 'frame' | 'rectangle' | 'ellipse' | 'text' | 'image' | 'video' | 'lottie' | 'rive' | 'instance';
 export type Sizing = 'fixed' | 'hug' | 'fill';
@@ -342,6 +344,10 @@ export interface DesignDoc {
   pageTransition?: PageTransition;
   /** Canvas pages, as in Figma's pages list. Each top-level node names its page with `page`. */
   pages?: CanvasPage[];
+  /** Design values: each becomes the CSS variable `--token-<id>`. */
+  tokens?: Token[];
+  /** Which token values show: `dark` uses each token's `dark` value when it has one. */
+  theme?: Theme;
 }
 
 /** A canvas page: a separate board of top-level nodes. Not the same thing as a site page (a top-level frame). */
@@ -383,7 +389,7 @@ export function layersOf(main: DesignNode): DesignNode[] {
 export function validateDoc(value: unknown): string[] {
   if (!isObject(value)) return ['문서는 객체여야 합니다'];
   const doc = value as DesignDoc;
-  const errors: string[] = [];
+  const errors: string[] = tokenIssues(value as Record<string, unknown>).errors;
   if (doc.version !== 2) errors.push('version은 2여야 합니다');
   if (!Array.isArray(doc.nodes)) return [...errors, 'nodes는 배열이어야 합니다'];
 
@@ -627,6 +633,11 @@ function migrateVariants(main: DesignNode): DesignNode {
     return { ...rest, values };
   });
   return { ...main, props, variants };
+}
+
+/** Problems that do not stop the file from loading, such as a number token written as a string. `validate` lists them. */
+export function docWarnings(doc: DesignDoc): string[] {
+  return [...tokenIssues(doc as unknown as Record<string, unknown>).warnings, ...missingTokenRefs(doc)];
 }
 
 export function parseDoc(text: string): { doc?: DesignDoc; errors: string[] } {
