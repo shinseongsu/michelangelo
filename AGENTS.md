@@ -23,7 +23,7 @@ Each node:
 | `src` | string | `https:` or `data:image/` URL of an `image` node (animated APNG, GIF, and WebP play as is), or the file of a media layer |
 | `media` | object | Playback of a `video`, `lottie`, or `rive` layer; see Video, Lottie, and Rive |
 | `children` | node array | `frame` nodes, and `instance` nodes for slot content (see Slots) |
-| `layout` | object | Makes a `frame` an auto layout stack: `{ "direction": "row" or "column", "gap": 16, "padding": 16, "align": "start", "justify": "start" }`. `align` is `start`, `center`, or `end`; `justify` also allows `between` |
+| `layout` | object | Makes a `frame` an auto layout stack: `{ "direction": "row", "column", or "grid", "gap": 16, "padding": 16, "align": "start", "justify": "start" }`. `align` is `start`, `center`, or `end`; `justify` also allows `between`. See Extended layout for `columns`, `wrap`, `rowGap`, and per-side padding |
 | `widthMode`, `heightMode` | `fixed`, `hug`, `fill` | `fill` works inside a stack. `hug` works on stacks and text |
 | `hidden`, `locked` | boolean | Same as the layers panel toggles |
 | `link` | object | Opens a page, a section, a website, or an overlay. See Interactions and motion |
@@ -336,9 +336,23 @@ The editor's 문구 점검 checks that copy fits, like ESLint for text. It rende
 - Make each `id` descriptive, for example `pricing-card-1-title`.
 - Keep the file valid JSON. An invalid file shows an error in the editor, which keeps its last valid state.
 
+## Extended layout
+
+`layout.direction` also accepts `grid`; `columns` is an integer from 1 to 100. Stacks accept `wrap: true`. `rowGap`, `paddingTop`, `paddingRight`, `paddingBottom`, and `paddingLeft` override the shared gap/padding. All spacing values are nonnegative numbers. Use `widthMode: "fill"` on grid children to fill a column.
+
+```json
+"layout": { "direction": "grid", "columns": 3, "gap": 16, "rowGap": 24, "padding": 24, "paddingTop": 40, "align": "start", "justify": "start" }
+```
+
+- A grid has `columns` equal columns (3 when left out) and places children in reading order. `gap` is the space between columns, and `rowGap` the space between rows.
+- `wrap` is for `row` and `column` stacks: children move to a new line when they run out of room. `rowGap` is the space between those lines. Without `wrap`, an older `style.flexWrap` still applies.
+- A per-side padding replaces `padding` only on that side; the other sides keep `padding`.
+- These values are numbers in px. To bind one to a design value, write the binding in `style` with the same name (`"style": { "rowGap": "var(--token-space)" }`) and keep a number in `layout`.
+- `validate` reports a wrong value with its JSON path and the fix, such as `nodes[0].layout.columns: 1–100 사이 정수여야 합니다`.
+
 ## Design values and themes
 
-The document may contain `tokens: [{ "id": "brand", "name": "Brand", "kind": "color", "value": "#6366f1", "dark": "#a5b4fc" }]` and `theme: "light" | "dark"`. Token kind is `color`, `number` (px), or `string`. Bind a style property with `"var(--token-brand)"`. Gap/padding token bindings in `style` override the numeric layout value; changing that numeric control detaches the binding.
+The document may contain `tokens: [{ "id": "brand", "name": "Brand", "kind": "color", "value": "#6366f1", "dark": "#a5b4fc" }]` and `theme: "light" | "dark"`. Token kind is `color`, `number` (px), or `string`. Bind a style property with `"var(--token-brand)"`. Gap/padding token bindings in `style` (also `rowGap` and the per-side paddings) override the numeric layout value; changing that numeric control detaches the binding.
 
 - IDs must be unique and contain only letters, digits, underscores, or hyphens.
 - A `number` token's `value` and `dark` are JSON numbers without a unit: `{ "id": "space-small", "name": "Space S", "kind": "number", "value": 8 }` becomes `8px`. A number written as a string (`"8"`) still works, but `validate` warns; write `8`. `color` and `string` values are strings.
