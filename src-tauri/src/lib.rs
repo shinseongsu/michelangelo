@@ -435,6 +435,15 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// Only the app itself is ever shown. The preview's iframe loads its page from `srcdoc`, which
+/// WebKit reports as a navigation to `about:srcdoc` (and `about:blank` before it); those two stay
+/// inside the iframe, so they are allowed. Every other address is refused.
+fn allowed_navigation(url: &tauri::Url) -> bool {
+    let app = url.scheme() == "tauri" || url.host_str() == Some("tauri.localhost") || url.host_str() == Some("localhost");
+    let preview = url.scheme() == "about" && matches!(url.path(), "srcdoc" | "blank");
+    app || preview
+}
+
 fn create_window(app: &AppHandle) -> tauri::Result<()> {
     let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
         .title("Michelangelo")
@@ -442,7 +451,7 @@ fn create_window(app: &AppHandle) -> tauri::Result<()> {
         .min_inner_size(900.0, 600.0)
         .background_color(tauri::window::Color(0x1e, 0x1e, 0x1e, 0xff))
         // Only the app itself is ever shown: links never navigate the window or open new ones.
-        .on_navigation(|url| matches!(url.scheme(), "tauri") || url.host_str() == Some("tauri.localhost") || url.host_str() == Some("localhost"))
+        .on_navigation(allowed_navigation)
         .on_new_window(|_url, _features| NewWindowResponse::Deny);
     #[cfg(target_os = "macos")]
     let builder = builder.title_bar_style(TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(14.0, 13.0));
@@ -501,6 +510,18 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn navigation_allows_the_app_and_the_preview_only() {
+        let ok = ["tauri://localhost/index.html", "http://tauri.localhost/", "http://localhost:1420/", "about:srcdoc", "about:blank"];
+        for url in ok {
+            assert!(allowed_navigation(&url.parse().unwrap()), "{url}");
+        }
+        let refused = ["https://example.com/", "about:config", "file:///etc/passwd", "http://localhost.evil.com/", "javascript:alert(1)"];
+        for url in refused {
+            assert!(!allowed_navigation(&url.parse().unwrap()), "{url}");
+        }
+    }
 
     #[test]
     fn mcp_commands_point_at_the_native_binary() {
