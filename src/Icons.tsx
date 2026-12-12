@@ -24,6 +24,7 @@ const PATHS = {
   close: 'M6 6l12 12M18 6L6 18',
   arrowRight: 'M4 12h15M13 6l6 6-6 6',
   arrowDown: 'M12 4v15M6 13l6 6 6-6',
+  grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   alignLeft: 'M4 3v18M8 7h12v4H8zM8 14h7v4H8z',
   alignCenterH: 'M12 3v18M6 7h12v4H6zM8.5 14h7v4h-7z',
   alignRight: 'M20 3v18M4 7h12v4H4zM9 14h7v4H9z',

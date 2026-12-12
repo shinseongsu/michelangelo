@@ -1,14 +1,13 @@
-import type { DesignDoc, DesignNode, Hover, Layout, MotionValues, OverlayOptions } from './doc';
+import type { DesignDoc, DesignNode, Hover, MotionValues, OverlayOptions } from './doc';
+import { stackCss } from './layout';
 import { APPEAR_TRIGGERS, appearFrom, appearTiming, cleanValues, LEGACY_HOVER, PAGE_TRANSITIONS, timing, timingData, transitionDecl } from './motion';
 import type { Timing } from './motion';
 import { breakpointView, expand } from './resolve';
 import { RUNTIME } from './runtime';
 import { isMedia, lottieAspect, mediaOptions, mediaSrc } from './media';
-import { tokenRef, variableCss } from './tokens';
+import { variableCss } from './tokens';
 
 export type Css = Record<string, string | number>;
-
-const FLEX_ALIGN = { start: 'flex-start', center: 'center', end: 'flex-end', between: 'space-between' } as const;
 
 /** Layout-aware CSS for a node; shared by the canvas, preview, and export so they always agree. */
 export function nodeCss(node: DesignNode, parent?: DesignNode, site = false): Css {
@@ -17,6 +16,7 @@ export function nodeCss(node: DesignNode, parent?: DesignNode, site = false): Cs
   // Absolute and fixed layers leave the stack they are in.
   const inFlow = Boolean(parent?.layout) && pos !== 'absolute' && pos !== 'fixed';
   const row = parent?.layout?.direction === 'row';
+  const grid = parent?.layout?.direction === 'grid';
   const width = node.widthMode ?? 'fixed';
   const height = node.heightMode ?? 'fixed';
   const pin = node.pin && typeof node.pin === 'object' ? node.pin : {};
@@ -39,7 +39,9 @@ export function nodeCss(node: DesignNode, parent?: DesignNode, site = false): Cs
   if (inFlow) {
     css.flexShrink = 0;
     if (width === 'fill') {
-      if (row) Object.assign(css, { flex: '1 1 0', width: 'auto', minWidth: 0 });
+      // A grid child fills its column.
+      if (grid) Object.assign(css, { width: '100%', minWidth: 0 });
+      else if (row) Object.assign(css, { flex: '1 1 0', width: 'auto', minWidth: 0 });
       else Object.assign(css, { alignSelf: 'stretch', width: 'auto' });
     }
     if (height === 'fill') {
@@ -48,26 +50,14 @@ export function nodeCss(node: DesignNode, parent?: DesignNode, site = false): Cs
     }
   }
   if (node.layout) {
-    Object.assign(css, layoutCss(node.layout));
-    // A gap or padding bound to a design value in `style` wins over the stack's number.
-    for (const key of ['gap', 'padding'] as const) if (tokenRef(node.style?.[key])) css[key] = node.style![key];
+    // Gap and padding bound to a design value in `style` win over the stack's numbers.
+    stackCss(css, node);
   }
   if (node.type === 'ellipse') css.borderRadius = '50%';
   if (node.type === 'text') css.whiteSpace = width === 'hug' ? 'pre' : 'pre-wrap';
   if (node.type === 'image' || isMedia(node.type)) css.overflow = 'hidden';
   if (node.hidden) css.display = 'none';
   return css;
-}
-
-function layoutCss(layout: Layout): Css {
-  return {
-    display: 'flex',
-    flexDirection: layout.direction,
-    gap: layout.gap,
-    padding: layout.padding,
-    alignItems: FLEX_ALIGN[layout.align ?? 'start'],
-    justifyContent: FLEX_ALIGN[layout.justify ?? 'start'],
-  };
 }
 
 /** A page frame becomes the document body's content: it fills the window instead of sitting on a canvas. */
@@ -101,11 +91,14 @@ function declarations(css: Css): Record<string, string> {
 
 const block = (decls: Record<string, string>) => Object.entries(decls).map(([k, v]) => `${k}:${v}`).join(';');
 
-/** Declarations that turn `base` into `alt`; properties `alt` lacks go back to the browser default. */
+/**
+ * Declarations that turn `base` into `alt`; properties `alt` lacks go back to the browser default. The reverts come
+ * first, so reverting a shorthand (`padding`) never undoes the longhands (`padding-top`) that replace it.
+ */
 function delta(base: Record<string, string>, alt: Record<string, string>): string {
   const out: string[] = [];
-  for (const [k, v] of Object.entries(alt)) if (base[k] !== v) out.push(`${k}:${v}`);
   for (const k of Object.keys(base)) if (!(k in alt)) out.push(`${k}:revert`);
+  for (const [k, v] of Object.entries(alt)) if (base[k] !== v) out.push(`${k}:${v}`);
   return out.join(';');
 }
 

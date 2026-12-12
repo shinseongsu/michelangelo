@@ -121,4 +121,20 @@ mod tests {
         let html = run_tool("export_html", &json!({}), &doc(json!(4)), &CTX).export_html.unwrap();
         assert!(html.contains(":root{--token-space:4px}"));
     }
+
+    #[test]
+    fn grid_wrap_and_side_padding_validate_and_export() {
+        let doc = |layout: Value| json!({ "version": 2, "nodes": [{ "id": "home", "type": "frame", "x": 0, "y": 0, "width": 400, "height": 300, "layout": layout,
+            "children": [{ "id": "a", "type": "rectangle", "x": 0, "y": 0, "width": 10, "height": 10, "widthMode": "fill" }] }] }).to_string();
+        let grid = doc(json!({ "direction": "grid", "columns": 4, "gap": 8, "padding": 16, "rowGap": 24, "paddingTop": 4, "align": "start", "justify": "start" }));
+        let ok = run_tool("validate", &json!({}), &grid, &CTX);
+        assert_eq!((ok.is_error, ok.text.as_str()), (false, "문제 없음"));
+        let html = run_tool("export_html", &json!({}), &grid, &CTX).export_html.unwrap();
+        assert!(html.contains("display:grid;grid-template-columns:repeat(4, minmax(0, 1fr))"), "{html}");
+        assert!(html.contains("row-gap:24px;column-gap:8px;padding-top:4px;padding-right:16px"), "{html}");
+        let wrap = doc(json!({ "direction": "row", "wrap": true, "gap": 8, "padding": 16, "align": "start", "justify": "start" }));
+        assert!(run_tool("export_html", &json!({}), &wrap, &CTX).export_html.unwrap().contains("flex-direction:row;flex-wrap:wrap"));
+        let bad = run_tool("validate", &json!({}), &doc(json!({ "direction": "grid", "columns": 0, "gap": 8, "padding": 16 })), &CTX);
+        assert!(bad.is_error && bad.text.starts_with("nodes[0].layout.columns: 1–100"), "{}", bad.text);
+    }
 }

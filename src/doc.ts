@@ -1,6 +1,7 @@
 import { mediaErrors } from './media';
 import { motionErrors, pageTransitionErrors } from './motion';
 import type { APPEAR_PRESETS, APPEAR_TRIGGERS, INTERACTION_TRIGGERS, PAGE_TRANSITIONS } from './motion';
+import { layoutIssues, layoutWarnings } from './layout';
 import { missingTokenRefs, tokenIssues } from './tokens';
 import type { Theme, Token } from './tokens';
 
@@ -8,11 +9,22 @@ export type NodeType = 'frame' | 'rectangle' | 'ellipse' | 'text' | 'image' | 'v
 export type Sizing = 'fixed' | 'hug' | 'fill';
 
 export interface Layout {
-  direction: 'row' | 'column';
+  direction: 'row' | 'column' | 'grid';
   gap: number;
   padding: number;
   align: 'start' | 'center' | 'end';
   justify: 'start' | 'center' | 'end' | 'between';
+  /** For `grid`: the number of equal columns, 1–100 (3 when left out). */
+  columns?: number;
+  /** For `row` and `column`: children flow onto new lines when they run out of room. */
+  wrap?: boolean;
+  /** Space between lines (grid rows or wrapped lines); `gap` when left out. */
+  rowGap?: number;
+  /** Per-side padding; `padding` when left out. */
+  paddingTop?: number;
+  paddingRight?: number;
+  paddingBottom?: number;
+  paddingLeft?: number;
 }
 
 /** A named curve, or cubic-bezier control points `[x1, y1, x2, y2]`. */
@@ -492,9 +504,7 @@ export function validateDoc(value: unknown): string[] {
     for (const key of ['x', 'y', 'width', 'height'] as const) {
       if (!isNumber(node[key])) errors.push(`${where}: ${key}는 숫자여야 합니다`);
     }
-    if (node.layout && (!['row', 'column'].includes(node.layout.direction) || !isNumber(node.layout.gap) || !isNumber(node.layout.padding))) {
-      errors.push(`${where}: layout에는 direction, gap, padding이 필요합니다`);
-    }
+    errors.push(...layoutIssues(node, where).errors);
     if (node.type === 'instance' && typeof node.componentId !== 'string') errors.push(`${where}: instance에는 componentId가 필요합니다`);
     if (node.overrides !== undefined && !isObject(node.overrides)) errors.push(`${where}: overrides는 객체여야 합니다`);
     if (node.slot !== undefined && typeof node.slot !== 'string') errors.push(`${where}: slot은 문자열이어야 합니다`);
@@ -637,7 +647,7 @@ function migrateVariants(main: DesignNode): DesignNode {
 
 /** Problems that do not stop the file from loading, such as a number token written as a string. `validate` lists them. */
 export function docWarnings(doc: DesignDoc): string[] {
-  return [...tokenIssues(doc as unknown as Record<string, unknown>).warnings, ...missingTokenRefs(doc)];
+  return [...tokenIssues(doc as unknown as Record<string, unknown>).warnings, ...layoutWarnings(doc.nodes), ...missingTokenRefs(doc)];
 }
 
 export function parseDoc(text: string): { doc?: DesignDoc; errors: string[] } {

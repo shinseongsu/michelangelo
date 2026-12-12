@@ -5,6 +5,7 @@ import type { DesignDoc, DesignNode, NodeType } from './doc';
 import { nodeElement } from './dom';
 import { canvasMoved } from './canvasActivity';
 import { nodeCss } from './render';
+import { paddingOf } from './layout';
 import { isMedia } from './media';
 import { MediaPlayer } from './MediaPlayer';
 import { addVariant, isComponentSet, setGrid, variantLabel } from './components';
@@ -418,24 +419,29 @@ export function Canvas({ doc, store, selection, setSelection, context, setContex
 
   /** Finds where a dragged node would land among a stack's children. */
   const stackDrop = (stack: DesignNode, p: { x: number; y: number }, draggedId: string) => {
-    const row = stack.layout!.direction === 'row';
+    const layout = stack.layout!;
+    // Grids and wrapping stacks fill lines in reading order; a vertical line marks the place inside a line.
+    const lines = layout.direction === 'grid' || Boolean(layout.wrap);
+    const row = layout.direction === 'row' || lines;
     const items = (stack.children ?? []).filter((c) => c.id !== draggedId && !c.hidden).map((c) => measure(c.id)).filter((r): r is Rect => r !== null);
-    let index = items.length;
-    for (let i = 0; i < items.length; i++) {
-      if (row ? p.x < items[i].x + items[i].width / 2 : p.y < items[i].y + items[i].height / 2) {
-        index = i;
-        break;
-      }
-    }
+    const before = (r: Rect) =>
+      lines
+        ? p.y < r.y || (p.y <= r.y + r.height && p.x < r.x + r.width / 2)
+        : row ? p.x < r.x + r.width / 2 : p.y < r.y + r.height / 2;
+    let index = items.findIndex(before);
+    if (index < 0) index = items.length;
     const frame = measure(stack.id)!;
-    const gap = stack.layout!.gap / 2;
+    const gap = (row ? layout.gap : layout.rowGap ?? layout.gap) / 2;
     const last = items[items.length - 1];
+    const at = items[index] ?? last;
     const anchor = index < items.length
       ? (row ? items[index].x : items[index].y) - gap
       : last
         ? (row ? last.x + last.width : last.y + last.height) + gap
-        : (row ? frame.x : frame.y) + stack.layout!.padding;
-    const line: Rect = row ? { x: anchor, y: frame.y, width: 0, height: frame.height } : { x: frame.x, y: anchor, width: frame.width, height: 0 };
+        : (row ? frame.x + paddingOf(layout, 'paddingLeft') : frame.y + paddingOf(layout, 'paddingTop'));
+    const line: Rect = !row
+      ? { x: frame.x, y: anchor, width: frame.width, height: 0 }
+      : lines && at ? { x: anchor, y: at.y, width: 0, height: at.height } : { x: anchor, y: frame.y, width: 0, height: frame.height };
     return { index, line };
   };
 

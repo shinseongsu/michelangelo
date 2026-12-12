@@ -17,6 +17,9 @@ import {
 import type { Store } from './useDesignDoc';
 import { styleColor, styleNumber, tokenRef } from './tokens';
 import { TokenPick, TokensSection } from './TokensPanel';
+import { LayoutExtras } from './LayoutSection';
+import type { LayoutChange } from './LayoutSection';
+import { SPACING_KEYS } from './layout';
 
 function parseShadow(value: unknown) {
   const m = typeof value === 'string' ? value.match(/^(-?\d+)px (-?\d+)px (\d+)px (#[0-9a-f]{6})/i) : null;
@@ -147,13 +150,15 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
     store.commit(next);
   };
 
-  /** Changing the gap or padding number detaches a design value bound to it in `style`. */
-  const patchLayout = (change: Partial<Layout>) => node?.layout && edit((n) => {
-    const bound = (['gap', 'padding'] as const).filter((k) => k in change && tokenRef(n.style?.[k]));
-    if (!bound.length) return { ...n, layout: { ...node.layout!, ...change } };
+  /** Changing a gap or padding number detaches a design value bound to it in `style`; `undefined` removes a field. */
+  const patchLayout = (change: LayoutChange) => node?.layout && edit((n) => {
+    const layout = { ...node.layout!, ...change } as Layout;
+    for (const key of Object.keys(change) as (keyof Layout)[]) if (change[key] === undefined) delete layout[key];
+    const bound = SPACING_KEYS.filter((k) => k in change && tokenRef(n.style?.[k]));
+    if (!bound.length) return { ...n, layout };
     const style = { ...n.style };
     bound.forEach((k) => delete style[k]);
-    return { ...n, layout: { ...node.layout!, ...change }, style };
+    return { ...n, layout, style };
   });
 
   const sizingSelect = (axis: 'widthMode' | 'heightMode') => (
@@ -256,6 +261,7 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
                     <div className="segmented">
                       <button aria-label="가로" className={node.layout.direction === 'row' ? 'active' : ''} onClick={() => patchLayout({ direction: 'row' })}><Icon name="arrowRight" size={14} /></button>
                       <button aria-label="세로" className={node.layout.direction === 'column' ? 'active' : ''} onClick={() => patchLayout({ direction: 'column' })}><Icon name="arrowDown" size={14} /></button>
+                      <button aria-label="격자" className={node.layout.direction === 'grid' ? 'active' : ''} onClick={() => patchLayout({ direction: 'grid' })}><Icon name="grid" size={14} /></button>
                     </div>
                     <select aria-label="배치 간격" value={node.layout.justify === 'between' ? 'between' : 'packed'} onChange={(e) => patchLayout({ justify: e.target.value === 'between' ? 'between' : 'start' })}>
                       <option value="packed">Packed</option>
@@ -265,7 +271,7 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
                   <div className="row">
                     <div className="align-grid">
                       {CELLS.map((cell, i) => {
-                        const isRow = node.layout!.direction === 'row';
+                        const isRow = node.layout!.direction !== 'column';
                         const a = isRow ? cell.align : cell.justify;
                         const j = isRow ? cell.justify : cell.align;
                         const active = node.layout!.align === a && node.layout!.justify === j;
@@ -281,6 +287,7 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
                     <TokenPick doc={doc} kind="number" label="간격" value={style.gap} onChange={(v) => (typeof v === 'number' ? patchLayout({ gap: v }) : setStyle('gap', v))} />
                     <TokenPick doc={doc} kind="number" label="여백" value={style.padding} onChange={(v) => (typeof v === 'number' ? patchLayout({ padding: v }) : setStyle('padding', v))} />
                   </div>
+                  <LayoutExtras doc={doc} layout={node.layout} style={style} patchLayout={patchLayout} />
                 </>
               )}
             </Section>
