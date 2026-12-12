@@ -51,7 +51,11 @@ fn open_workspace(app: &AppHandle, dir: PathBuf, name: Option<&str>) -> Result<(
         let _ = match change {
             Ok(text) => {
                 eprintln!("[michelangelo] external change ({} bytes) sent to the editor", text.len());
-                handle.emit("design:changed", ChangedPayload { text })
+                // The editor gets the checked document, or the problems, already parsed by the Rust core.
+                match parsed_json(&text).and_then(|json| serde_json::value::RawValue::from_string(json).map_err(|e| e.to_string())) {
+                    Ok(payload) => handle.emit("design:changed", payload),
+                    Err(error) => handle.emit("design:error", ErrorPayload { errors: vec![error] }),
+                }
             }
             Err(error) => handle.emit("design:error", ErrorPayload { errors: vec![error] }),
         };
@@ -203,29 +207,60 @@ fn workspace_reveal(app: AppHandle, path: String) -> Result<(), String> {
 }
 
 #[derive(Clone, Serialize)]
-struct ChangedPayload {
-    text: String,
-}
-
-#[derive(Clone, Serialize)]
 struct ErrorPayload {
     errors: Vec<String>,
 }
 
-/// The design file's text; the editor parses and validates it.
-#[tauri::command]
-fn design_load(current: State<Current>) -> Result<String, String> {
-    let ws = current.get()?;
-    eprintln!("[michelangelo] editor loaded the design {:.0?} after launch", STARTED.get().map(|t| t.elapsed()).unwrap_or_default());
-    ws.sync.load().map_err(|e| format!("파일을 읽을 수 없습니다: {e}"))
+/// Deeply nested designs recurse deeply; core calls run on a thread with room for that.
+fn with_stack<T: Send>(f: impl FnOnce() -> T + Send) -> Result<T, String> {
+    std::thread::scope(|s| {
+        let handle = std::thread::Builder::new().stack_size(256 * 1024 * 1024).spawn_scoped(s, f).map_err(|e| e.to_string())?;
+        handle.join().map_err(|_| "내부 오류: 디자인 처리가 멈췄습니다".to_string())
+    })
 }
 
-/// Saves text the editor has validated and formatted, sent as the raw UTF-8 request body.
+/// A design file read by the Rust core, as the JSON the editor receives: `{"doc": …}` for a valid
+/// (migrated) document, else `{"errors": […]}`.
+fn parsed_json(text: &str) -> Result<String, String> {
+    with_stack(|| {
+        let parsed = michelangelo_core::parse_doc(text);
+        let payload = match parsed.doc {
+            Some(doc) => serde_json::json!({ "doc": doc }),
+            None => serde_json::json!({ "errors": parsed.errors }),
+        };
+        michelangelo_core::js::stringify(&payload, 0)
+    })
+}
+
+/// The design file, read and validated by the Rust core.
 #[tauri::command]
-fn design_save(current: State<Current>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+fn design_load(current: State<Current>) -> Result<tauri::ipc::Response, String> {
+    let ws = current.get()?;
+    eprintln!("[michelangelo] editor loaded the design {:.0?} after launch", STARTED.get().map(|t| t.elapsed()).unwrap_or_default());
+    let text = ws.sync.load().map_err(|e| format!("파일을 읽을 수 없습니다: {e}"))?;
+    Ok(tauri::ipc::Response::new(parsed_json(&text)?))
+}
+
+/// Validates the editor's document (compact JSON as the raw request body) and saves it formatted.
+/// Returns the problems when it is not valid; nothing is written then.
+#[tauri::command]
+fn design_save(current: State<Current>, request: tauri::ipc::Request<'_>) -> Result<Vec<String>, String> {
     let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("저장할 내용이 없습니다".into()) };
     let text = std::str::from_utf8(data).map_err(|e| format!("저장할 내용이 UTF-8이 아닙니다: {e}"))?;
-    current.get()?.sync.save(text).map_err(|e| format!("파일을 저장할 수 없습니다: {e}"))
+    let checked = with_stack(|| {
+        let parsed = michelangelo_core::parse_doc(text);
+        parsed.doc.map(|doc| michelangelo_core::js::file_text(&doc)).ok_or(parsed.errors)
+    })?;
+    match checked {
+        Ok(formatted) => current.get()?.sync.save(&formatted).map(|_| vec![]).map_err(|e| format!("파일을 저장할 수 없습니다: {e}")),
+        Err(errors) => Ok(errors),
+    }
+}
+
+/// The exported site for a document, as the preview shows it.
+#[tauri::command]
+async fn design_export_html(doc: serde_json::Value, start_page: Option<String>) -> Result<String, String> {
+    with_stack(|| michelangelo_core::export_html(&doc, start_page.as_deref()))
 }
 
 #[derive(Serialize)]
@@ -233,8 +268,10 @@ struct ExportResult {
     path: Option<String>,
 }
 
+/// Exports the site to an HTML file the person picks.
 #[tauri::command]
-async fn design_export(app: AppHandle, html: String) -> Result<ExportResult, String> {
+async fn design_export(app: AppHandle, doc: serde_json::Value) -> Result<ExportResult, String> {
+    let html = with_stack(|| michelangelo_core::export_html(&doc, None))?;
     let dir = app.state::<Current>().dir();
     let mut dialog = app.dialog().file().set_directory(&dir).set_file_name("site.html").add_filter("HTML", &["html"]);
     if let Some(win) = app.get_webview_window("main") {
@@ -424,6 +461,7 @@ pub fn run() {
             design_load,
             design_save,
             design_export,
+            design_export_html,
             design_export_file,
             workspace_current,
             workspace_recents,

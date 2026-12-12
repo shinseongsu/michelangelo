@@ -1,6 +1,6 @@
 //! Keeps design/page.json and the editor in step: loads and saves it, and reports edits made by
-//! anything else (agents, text editors) while ignoring the app's own writes. Validation is done
-//! by the editor (`parseDoc` in src/doc.ts), so this side only moves text.
+//! anything else (agents, text editors) while ignoring the app's own writes. Reading and
+//! validating the text is the Rust core's job (`michelangelo_core::parse_doc`, used in lib.rs).
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -34,7 +34,7 @@ impl DesignSync {
         Ok(text)
     }
 
-    /// Saves text the editor has already validated, through a temporary file and a rename.
+    /// Saves text the Rust core has already validated and formatted, through a temporary file and a rename.
     pub fn save(&self, text: &str) -> std::io::Result<()> {
         let mut last = self.last.lock().unwrap();
         *last = Some(text.to_string());

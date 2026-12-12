@@ -31,6 +31,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+michelangelo-core = { path = "core" }
 michelangelo-shared = { path = "shared" }
 # devtools: Safari Web Inspector (Timelines) for the shipped app, from 윈도우 > 웹 인스펙터.
 tauri = { version = "2", features = ["devtools"] }
@@ -39,7 +40,7 @@ tauri-plugin-clipboard-manager = "2"
 tauri-plugin-opener = "2"
 notify = "8"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["raw_value"] }
 
 [dev-dependencies]
 tempfile = "3"

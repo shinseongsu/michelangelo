@@ -2205,6 +2205,7 @@ dependencies = [
 name = "michelangelo"
 version = "0.1.0"
 dependencies = [
+ "michelangelo-core",
  "michelangelo-shared",
  "notify",
  "serde",

@@ -1,7 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { parseDoc } from './doc';
 import type { DesignDoc } from './doc';
 
 export interface LoadResult {
@@ -20,7 +19,10 @@ interface ErrorPayload {
 interface DesignTransport {
   load(): Promise<LoadResult>;
   save(doc: DesignDoc): Promise<{ errors: string[] }>;
-  exportHtml(html: string): Promise<{ path?: string }>;
+  /** The exported site for the preview, made by the Rust core. */
+  exportHtml(doc: DesignDoc, startPage?: string): Promise<string>;
+  /** Exports the site to an HTML file; no path when the person cancels. */
+  exportSite(doc: DesignDoc): Promise<{ path?: string }>;
   /** Asks where to save a file (Lottie JSON, video, GIF) and writes it; no path when the person cancels. */
   exportFile(name: string, data: Uint8Array, mime: string): Promise<{ path?: string; error?: string }>;
   onUpdate(handler: (payload: UpdatePayload) => void): () => void;
@@ -57,7 +59,16 @@ const devServer: DesignTransport = {
     const body = await res.json();
     return { errors: body.errors ?? [] };
   },
-  async exportHtml(html) {
+  async exportHtml(doc, startPage) {
+    const res = await fetch(`/api/export${startPage ? `?start=${encodeURIComponent(startPage)}` : ''}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(doc),
+    });
+    return res.text();
+  },
+  async exportSite(doc) {
+    const html = await this.exportHtml(doc);
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     a.download = 'site.html';
@@ -83,59 +94,38 @@ function tauriListener<T>(event: string, handler: (payload: T) => void) {
   return () => void off.then((unlisten) => unlisten());
 }
 
-let worker: Worker | undefined;
-let nextId = 0;
-const pending = new Map<number, (result: { bytes?: Uint8Array; errors: string[] }) => void>();
-
-/**
- * Validates and formats a save in a worker. Only the compact stringify stays on the main thread; if
- * workers are unavailable it falls back to doing everything here.
- */
-function serialize(value: DesignDoc): Promise<{ bytes?: Uint8Array; errors: string[] }> {
-  const compact = JSON.stringify(value);
-  try {
-    worker ??= new Worker(new URL('./saveWorker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (e: MessageEvent<{ id: number; bytes?: Uint8Array; errors: string[] }>) => {
-      pending.get(e.data.id)?.(e.data);
-      pending.delete(e.data.id);
-    };
-  } catch {
-    const { doc, errors } = parseDoc(compact);
-    return Promise.resolve(doc ? { bytes: new TextEncoder().encode(`${JSON.stringify(doc, null, 2)}\n`), errors } : { errors });
-  }
-  const id = nextId++;
-  return new Promise((resolve) => {
-    pending.set(id, resolve);
-    worker!.postMessage({ id, text: compact });
-  });
+/** What the Rust core sends for a design file: the checked document, or the problems. */
+interface Parsed {
+  doc?: DesignDoc;
+  errors?: string[];
 }
 
 /**
- * Tauri mode. Rust reads, writes, and watches design/page.json and sends raw text; parseDoc here is
- * the single validator, for loads, saves, and external edits alike.
+ * Tauri mode. Rust reads, writes, and watches design/page.json; its core (`michelangelo-core`) is the
+ * single validator, for loads, saves, and external edits alike, and makes the exported site.
  */
 const tauri: DesignTransport = {
   async load() {
     try {
-      return parseDoc(await invoke<string>('design_load'));
+      const { doc, errors } = await invoke<Parsed>('design_load');
+      return { doc, errors: errors ?? [] };
     } catch (e) {
       return { errors: [String(e)] };
     }
   },
   async save(value) {
-    const { bytes, errors } = await serialize(value);
-    if (!bytes) return { errors };
     try {
-      // The bytes go as the raw request body; a JSON argument would escape and copy the whole file again.
-      await invoke('design_save', bytes);
-      return { errors: [] };
+      // The document goes as the raw request body; Rust checks it and writes it formatted, or returns the problems.
+      const errors = await invoke<string[]>('design_save', new TextEncoder().encode(JSON.stringify(value)));
+      return { errors };
     } catch (e) {
       return { errors: [String(e)] };
     }
   },
-  async exportHtml(html) {
+  exportHtml: (doc, startPage) => invoke<string>('design_export_html', { doc, startPage }),
+  async exportSite(doc) {
     try {
-      const { path } = await invoke<{ path: string | null }>('design_export', { html });
+      const { path } = await invoke<{ path: string | null }>('design_export', { doc });
       return path ? { path } : {};
     } catch {
       return {};
@@ -151,14 +141,12 @@ const tauri: DesignTransport = {
     }
   },
   onUpdate: (handler) =>
-    tauriListener<{ text: string }>('design:changed', ({ text }) => {
-      const { doc } = parseDoc(text);
+    tauriListener<Parsed>('design:changed', ({ doc }) => {
       if (doc) handler({ doc });
     }),
   onError(handler) {
-    const offInvalid = tauriListener<{ text: string }>('design:changed', ({ text }) => {
-      const { doc, errors } = parseDoc(text);
-      if (!doc) handler({ errors });
+    const offInvalid = tauriListener<Parsed>('design:changed', ({ doc, errors }) => {
+      if (!doc) handler({ errors: errors ?? [] });
     });
     const offRead = tauriListener<ErrorPayload>('design:error', handler);
     return () => {

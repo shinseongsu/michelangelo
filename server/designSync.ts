@@ -1,10 +1,26 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import { parseDoc as parse } from '../src/doc.ts';
+import type { DesignDoc } from '../src/doc.ts';
 
 const BUNDLED = 'design/page.json';
+
+/** The Rust core's command line tool (src-tauri/core/src/bin), which reads and checks design files here as the app does. */
+function coreTool(root: string) {
+  const manifest = path.join(root, 'src-tauri/Cargo.toml');
+  const binary = path.join(root, 'src-tauri/target/debug', process.platform === 'win32' ? 'michelangelo-core.exe' : 'michelangelo-core');
+  const built = spawnSync('cargo', ['build', '--quiet', '--manifest-path', manifest, '-p', 'michelangelo-core', '--bin', 'michelangelo-core'], {
+    stdio: 'inherit',
+  });
+  if (built.status !== 0) console.warn('[design-sync] could not build michelangelo-core; is Rust installed?');
+  return (command: string, input: string, ...args: string[]): string => {
+    const run = spawnSync(binary, [command, ...args], { input, encoding: 'utf8', maxBuffer: 1 << 30 });
+    if (run.status !== 0) throw new Error(run.stderr || run.error?.message || `michelangelo-core ${command} failed`);
+    return run.stdout;
+  };
+}
 
 /**
  * Serves the design file to the editor and pushes external edits to it. `designPath` is relative to the
@@ -23,6 +39,14 @@ export function designSync(designPath: string): Plugin {
         await mkdir(path.dirname(file), { recursive: true });
         await copyFile(bundled, file);
       }
+      const core = coreTool(server.config.root);
+      const parse = (text: string): { doc?: DesignDoc; errors?: string[] } => {
+        try {
+          return JSON.parse(core('parse', text));
+        } catch (e) {
+          return { errors: [(e as Error).message] };
+        }
+      };
 
       const onFileEvent = async (changed: string) => {
         if (path.resolve(changed) !== file) return;
@@ -36,12 +60,26 @@ export function designSync(designPath: string): Plugin {
         if (text === lastContent) return; // our own write
         lastContent = text;
         const { doc, errors } = parse(text);
-        if (errors.length) server.ws.send('design:error', { errors });
+        if (!doc) server.ws.send('design:error', { errors });
         else server.ws.send('design:update', { doc });
       };
       server.watcher.add(file);
       server.watcher.on('change', onFileEvent);
       server.watcher.on('add', onFileEvent);
+
+      server.middlewares.use('/api/export', async (req, res) => {
+        let body = '';
+        for await (const chunk of req) body += chunk;
+        const start = new URL(req.url ?? '', 'http://localhost').searchParams.get('start');
+        try {
+          const html = core('export-html', body, ...(start ? [start] : []));
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.end(html);
+        } catch (e) {
+          res.statusCode = 500;
+          res.end((e as Error).message);
+        }
+      });
 
       server.middlewares.use('/api/doc', async (req, res) => {
         const reply = (status: number, body: unknown) => {
@@ -59,18 +97,22 @@ export function designSync(designPath: string): Plugin {
           }
           lastContent = text;
           const { doc, errors } = parse(text);
-          return errors.length ? reply(422, { errors }) : reply(200, { doc });
+          return doc ? reply(200, { doc }) : reply(422, { errors });
         }
 
         if (req.method === 'PUT') {
           let body = '';
           for await (const chunk of req) body += chunk;
-          const { doc, errors } = parse(body);
-          if (errors.length) return reply(422, { errors });
-          const text = `${JSON.stringify(doc, null, 2)}\n`;
-          lastContent = text;
+          let saved: { text?: string; errors?: string[] };
+          try {
+            saved = JSON.parse(core('save', body));
+          } catch (e) {
+            saved = { errors: [(e as Error).message] };
+          }
+          if (saved.text === undefined) return reply(422, { errors: saved.errors });
+          lastContent = saved.text;
           const tmp = `${file}.tmp`;
-          await writeFile(tmp, text);
+          await writeFile(tmp, saved.text);
           await rename(tmp, file);
           return reply(200, { ok: true });
         }

@@ -11,7 +11,7 @@ import type { IconName } from './Icons';
 import { LayersPanel } from './LayersPanel';
 import { MotionExport, motionTarget } from './MotionExport';
 import { PagesPanel } from './PagesPanel';
-import { exportHtml, sitePages } from './render';
+import { sitePages } from './render';
 import {
   collectComponents,
   createComponent,
@@ -154,17 +154,22 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     if (pickedSet && (context !== null || selection.length !== 1 || selection[0] !== pickedSet)) setPickedSet(null);
   }, [doc, view, context, selection, pickedSet]);
 
-  const openPreview = () => {
+  const openPreview = async () => {
     const current = store.get();
     const sites = sitePages(current.nodes);
     const root = selection[0] ? findPath(view, selection[0])?.[0].id : undefined;
     const page = sites.find((p) => p.id === root) ?? sites.find((p) => visible.has(p.id)) ?? sites[0];
     const widths = [{ label: '기본', width: '100%' }, ...(page?.breakpoints ?? []).map((b) => ({ label: `${b.name} ${b.width}`, width: `${b.width}px` }))];
-    setPreview({ html: exportHtml(current, page?.id), width: '100%', widths });
+    try {
+      // The Rust core makes the site, the same one "내보내기" writes.
+      setPreview({ html: await transport.exportHtml(current, page?.id), width: '100%', widths });
+    } catch (e) {
+      setNotice(`미리보기를 만들지 못했습니다: ${String(e)}`);
+    }
   };
 
   const exportSite = async () => {
-    const result = await transport.exportHtml(exportHtml(store.get()));
+    const result = await transport.exportSite(store.get());
     if (result.path) setNotice(`내보냄: ${result.path}`);
   };
 
@@ -318,7 +323,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
             return;
           case 'KeyP':
             handled();
-            openPreview();
+            void openPreview();
             return;
           case 'Digit0':
             handled();
