@@ -9,7 +9,7 @@ use serde_json::{json, Map, Value};
 use super::{page_names, places, Places};
 use crate::check::display_name;
 use crate::check::walk::{layer_index, spots, Spot};
-use crate::components::{hover_target, reachable_states, shown_variant, State};
+use crate::components::{hover_target, reachable_states, shown_variant, states_with, State};
 use crate::js;
 use crate::resolve::SEP;
 
@@ -22,6 +22,9 @@ pub enum Query {
         id: String,
         variant: Option<String>,
         values: Option<Map<String, Value>>,
+        /// With `values`: any variant whose values include these, instead of filling the properties
+        /// left out with the main's values.
+        partial: bool,
     },
 }
 
@@ -30,10 +33,26 @@ impl Query {
         let s = |k: &str| args.get(k).and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
         match (s("token"), s("component")) {
             (Some(t), None) => Ok(Query::Token(t.strip_prefix("var(--token-").and_then(|t| t.strip_suffix(')')).unwrap_or(&t).to_string())),
-            (None, Some(c)) => Ok(Query::Component { id: c, variant: s("variant"), values: args.get("values").and_then(Value::as_object).cloned() }),
+            (None, Some(c)) => Ok(Query::Component {
+                id: c,
+                variant: s("variant"),
+                values: args.get("values").and_then(Value::as_object).cloned(),
+                partial: args.get("partial").and_then(Value::as_bool).unwrap_or(false),
+            }),
             _ => Err("token이나 component 중 하나를 주세요".into()),
         }
     }
+}
+
+/// The string values of a token in every mode, with their key below the token (`value`, `dark`, `values.<mode>`).
+fn token_strings(t: &Value) -> Vec<(String, &str)> {
+    let mut out: Vec<(String, &str)> = ["value", "dark"].iter().filter_map(|k| Some((k.to_string(), t.get(*k)?.as_str()?))).collect();
+    for (m, v) in t.get("values").and_then(Value::as_object).into_iter().flatten() {
+        if let Some(v) = v.as_str() {
+            out.push((format!("values.{m}"), v));
+        }
+    }
+    out
 }
 
 /// The spots outside generated frames.
@@ -241,8 +260,8 @@ pub fn find(doc: &Value, query: &Query, limit: Option<usize>) -> Result<Value, S
             }
             let mut tokens = Vec::new();
             for (i, t) in doc.get("tokens").and_then(Value::as_array).into_iter().flatten().enumerate() {
-                for k in ["value", "dark"] {
-                    if t.get(k).and_then(Value::as_str).is_some_and(|v| uses_token(v, id)) {
+                for (k, v) in token_strings(t) {
+                    if uses_token(v, id) {
                         tokens.push(json!({ "token": t.get("id"), "path": format!("tokens[{i}].{k}") }));
                     }
                 }
@@ -267,19 +286,20 @@ pub fn find(doc: &Value, query: &Query, limit: Option<usize>) -> Result<Value, S
             }
             Ok(out)
         }
-        Query::Component { id, variant, values } => {
+        Query::Component { id, variant, values, partial } => {
             let Some(main) = index.get(id.as_str()).copied().filter(|m| js::truthy(m.get("component"))) else {
                 return Err(format!("메인 컴포넌트 \"{id}\"을 찾을 수 없습니다"));
             };
-            let wanted: Option<State> = match (variant, values) {
+            let wanted: Option<Vec<State>> = match (variant, values) {
                 (Some(v), _)
                     if main.get("variants").and_then(Value::as_array).is_some_and(|l| l.iter().any(|x| x.get("id").is_some_and(|i| i == v.as_str()))) =>
                 {
-                    Some(Some(v.clone()))
+                    Some(vec![Some(v.clone())])
                 }
-                (Some(v), _) if v == id => Some(None),
+                (Some(v), _) if v == id => Some(vec![None]),
                 (Some(v), _) => return Err(format!("\"{id}\"에 변형 \"{v}\"이 없습니다")),
-                (None, Some(values)) => Some(shown_variant(main, &json!({ "values": values }).as_object().cloned().unwrap_or_default())),
+                (None, Some(values)) if *partial => Some(states_with(main, values)),
+                (None, Some(values)) => Some(vec![shown_variant(main, &json!({ "values": values }).as_object().cloned().unwrap_or_default())]),
                 (None, None) => None,
             };
             let label = |state: &State| -> Value { state.as_ref().map_or(Value::Null, |s| json!(s)) };
@@ -287,7 +307,7 @@ pub fn find(doc: &Value, query: &Query, limit: Option<usize>) -> Result<Value, S
             for s in real_spots(doc) {
                 if !s.is_override && s.obj.get("type").is_some_and(|t| t == "instance") && s.obj.get("componentId").is_some_and(|c| c == id.as_str()) {
                     let shown = shown_variant(main, s.obj);
-                    if wanted.as_ref().is_some_and(|w| *w != shown) {
+                    if wanted.as_ref().is_some_and(|w| !w.contains(&shown)) {
                         continue;
                     }
                     let mut e = entry(&s, &at, Some("instance"), &s.loc.dotted());
@@ -304,7 +324,7 @@ pub fn find(doc: &Value, query: &Query, limit: Option<usize>) -> Result<Value, S
                 } else if picked_component(&s) == Some(id.as_str()) {
                     // An outer instance picks this nested instance's variant.
                     let shown = shown_variant(main, s.obj);
-                    if wanted.as_ref().is_some_and(|w| *w != shown) {
+                    if wanted.as_ref().is_some_and(|w| !w.contains(&shown)) {
                         continue;
                     }
                     let mut e = entry(&s, &at, Some("values"), &format!("{}.values", s.loc.dotted()));
@@ -342,8 +362,10 @@ pub fn find(doc: &Value, query: &Query, limit: Option<usize>) -> Result<Value, S
                 "count": list.len(), "byPage": by_page(doc, &list), "byVariant": variants, "usages": usages,
                 "affected": { "direct": list.len(), "components": components, "throughComponents": indirect, "preferredIn": preferred },
             });
-            if let Some(w) = &wanted {
-                out["variant"] = label(w);
+            match wanted.as_deref() {
+                Some([one]) if !partial => out["variant"] = label(one),
+                Some(many) => out["variants"] = Value::Array(many.iter().map(label).collect()),
+                None => {}
             }
             if let Some(m) = more {
                 out["truncated"] = json!(m);
@@ -387,10 +409,8 @@ pub fn unused(doc: &Value) -> Value {
         }
     }
     for t in doc.get("tokens").and_then(Value::as_array).into_iter().flatten() {
-        for k in ["value", "dark"] {
-            if let Some(v) = t.get(k).and_then(Value::as_str) {
-                used_tokens.extend(token_ids(v).into_iter().map(str::to_string));
-            }
+        for (_, v) in token_strings(t) {
+            used_tokens.extend(token_ids(v).into_iter().map(str::to_string));
         }
     }
     let tokens: Vec<Value> = doc

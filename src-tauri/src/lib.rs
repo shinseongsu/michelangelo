@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use michelangelo_shared::history::FileHistory;
 use michelangelo_shared::recent::{base64, folder_name, thumbnail_file, Recents};
 use serde::Serialize;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
@@ -45,7 +46,9 @@ fn open_workspace(app: &AppHandle, dir: PathBuf, name: Option<&str>) -> Result<(
     michelangelo_shared::seed_app(&dir).map_err(|e| format!("작업 폴더를 열 수 없습니다: {e}"))?;
     let sync = Arc::new(DesignSync::new(michelangelo_shared::design_file(&dir)));
     // Remember what is on disk now, so the watcher does not report the seeding write as an external edit.
-    let _ = sync.load();
+    if let Ok(text) = sync.load() {
+        keep_version(&dir, text, "열었을 때");
+    }
     let handle = app.clone();
     let watcher = sync::watch(sync.clone(), Duration::from_millis(50), move |change| {
         let _ = match change {
@@ -182,7 +185,8 @@ fn check_on_start() -> Option<String> {
 }
 
 /// `MICHELANGELO_OPEN`, which opens the 메모 or 디자인 시스템 panel when a design loads, for scripted
-/// screenshots: `notes`, `notes:<note id>`, `system:<tokens|components|unused>[:<id>]`, or `layer:<layer id>[:<zoom>]`.
+/// screenshots: `notes`, `notes:<note id>`, `system:<tokens|components|unused>[:<id>]`, `layer:<layer id>[:<zoom>]`,
+/// `history[:<version id>]`, or `code:<layer id>`.
 #[tauri::command]
 fn open_on_start() -> Option<String> {
     std::env::var("MICHELANGELO_OPEN").ok().filter(|v| !v.is_empty())
@@ -267,9 +271,105 @@ fn design_save(current: State<Current>, request: tauri::ipc::Request<'_>) -> Res
         parsed.doc.map(|doc| michelangelo_core::js::file_text(&doc)).ok_or(parsed.errors)
     })?;
     match checked {
-        Ok(formatted) => current.get()?.sync.save(&formatted).map(|_| vec![]).map_err(|e| format!("파일을 저장할 수 없습니다: {e}")),
+        Ok(formatted) => {
+            let ws = current.get()?;
+            ws.sync.save(&formatted).map_err(|e| format!("파일을 저장할 수 없습니다: {e}"))?;
+            keep_version(&ws.dir, formatted, "자동 저장");
+            Ok(vec![])
+        }
         Err(errors) => Ok(errors),
     }
+}
+
+/// Keeps an automatic version (at most every 5 minutes) on a background thread, so saving a large
+/// design never waits for compressing it.
+fn keep_version(dir: &Path, text: String, label: &'static str) {
+    let history = FileHistory::new(dir);
+    let _ = std::thread::Builder::new().name("design-history".into()).spawn(move || {
+        if let Err(e) = history.checkpoint(&text, label) {
+            eprintln!("[michelangelo] could not keep a version: {e}");
+        }
+    });
+}
+
+fn json_response(value: &serde_json::Value) -> tauri::ipc::Response {
+    tauri::ipc::Response::new(michelangelo_core::js::stringify(value, 0))
+}
+
+/// 버전 기록: the saved versions, newest first.
+#[tauri::command]
+async fn design_history_list(current: State<'_, Current>) -> Result<tauri::ipc::Response, String> {
+    let list = michelangelo_core::review::History::list(&FileHistory::new(&current.get()?.dir))?;
+    Ok(json_response(&serde_json::json!(list)))
+}
+
+/// Keeps the design as saved on disk now (the editor saves first) as a version.
+#[tauri::command]
+async fn design_history_save(current: State<'_, Current>, label: String, automatic: Option<bool>) -> Result<serde_json::Value, String> {
+    let ws = current.get()?;
+    let text = std::fs::read_to_string(ws.sync.file()).map_err(|e| format!("파일을 읽을 수 없습니다: {e}"))?;
+    FileHistory::new(&ws.dir).store(&text, &label, automatic.unwrap_or(false)).map_err(|e| format!("버전을 저장하지 못했습니다: {e}"))
+}
+
+/// A version as the editor reads a design: `{"doc": …}` or `{"errors": […]}`.
+#[tauri::command]
+async fn design_history_read(current: State<'_, Current>, id: String) -> Result<tauri::ipc::Response, String> {
+    let text = FileHistory::new(&current.get()?.dir).text(&id)?;
+    Ok(tauri::ipc::Response::new(parsed_json(&text)?))
+}
+
+#[tauri::command]
+async fn design_history_delete(current: State<'_, Current>, id: String) -> Result<(), String> {
+    FileHistory::new(&current.get()?.dir).delete(&id)
+}
+
+#[tauri::command]
+async fn design_history_rename(current: State<'_, Current>, id: String, label: String) -> Result<(), String> {
+    FileHistory::new(&current.get()?.dir).rename(&id, &label)
+}
+
+/// A version or the design on disk (`current`), read by the Rust core.
+fn version_doc(ws: &Workspace, id: &str) -> Result<serde_json::Value, String> {
+    let text = if id == "current" {
+        std::fs::read_to_string(ws.sync.file()).map_err(|e| format!("파일을 읽을 수 없습니다: {e}"))?
+    } else {
+        FileHistory::new(&ws.dir).text(id)?
+    };
+    let parsed = michelangelo_core::parse_doc(&text);
+    parsed.doc.ok_or_else(|| format!("버전을 읽을 수 없습니다: {}", parsed.errors.join("\n")))
+}
+
+/// What changed from one version to another (`current` is the design on disk), layer by layer.
+#[tauri::command]
+async fn design_history_compare(current: State<'_, Current>, from: String, to: String, node_id: Option<String>) -> Result<tauri::ipc::Response, String> {
+    let ws = current.get()?;
+    let report = with_stack(|| -> Result<serde_json::Value, String> {
+        let a = version_doc(&ws, &from)?;
+        let b = version_doc(&ws, &to)?;
+        Ok(michelangelo_core::review::diff::compare(&a, &b, node_id.as_deref(), 300))
+    })??;
+    Ok(json_response(&report))
+}
+
+/// One top-level frame of a version with the components and design values it needs, for the
+/// before picture of the compare view.
+#[tauri::command]
+async fn design_history_frame(current: State<'_, Current>, id: String, frame: String) -> Result<tauri::ipc::Response, String> {
+    let ws = current.get()?;
+    let mini = with_stack(|| -> Result<serde_json::Value, String> {
+        let doc = version_doc(&ws, &id)?;
+        let nodes = doc.get("nodes").and_then(serde_json::Value::as_array).cloned().unwrap_or_default();
+        let picked: Vec<serde_json::Value> =
+            nodes.into_iter().filter(|n| n.get("id").is_some_and(|x| x == frame.as_str()) || n.get("component").is_some_and(|c| c == true)).collect();
+        let mut out = serde_json::json!({ "version": 2, "nodes": picked });
+        for k in ["tokens", "theme", "tokenCollections", "modes"] {
+            if let Some(v) = doc.get(k) {
+                out[k] = v.clone();
+            }
+        }
+        Ok(out)
+    })??;
+    Ok(json_response(&mini))
 }
 
 /// The open project's `design/check-rules.json`, when it has one.
@@ -329,8 +429,8 @@ async fn design_library(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::
 
 /// The exported site for a document, as the preview shows it.
 #[tauri::command]
-async fn design_export_html(doc: serde_json::Value, start_page: Option<String>) -> Result<String, String> {
-    with_stack(|| michelangelo_core::export_html(&doc, start_page.as_deref()))
+async fn design_export_html(doc: serde_json::Value, start_page: Option<String>, force_modes: Option<bool>) -> Result<String, String> {
+    with_stack(|| michelangelo_core::export::export_html_with(&doc, start_page.as_deref(), force_modes.unwrap_or(false)))
 }
 
 #[derive(Serialize)]
@@ -545,6 +645,13 @@ pub fn run() {
             design_check,
             design_fix,
             design_library,
+            design_history_list,
+            design_history_save,
+            design_history_read,
+            design_history_delete,
+            design_history_rename,
+            design_history_compare,
+            design_history_frame,
             workspace_current,
             workspace_recents,
             workspace_open,

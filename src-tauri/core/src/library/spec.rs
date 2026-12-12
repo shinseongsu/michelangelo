@@ -254,7 +254,7 @@ pub fn component_spec(doc: &Value, key: &str) -> Result<Value, String> {
             let mut o = json!({ "id": t, "uses": uses });
             match def {
                 Some(d) => {
-                    for k in ["name", "kind", "value", "dark"] {
+                    for k in ["name", "kind", "collection", "value", "dark", "values"] {
                         if let Some(v) = d.get(k) {
                             o[k] = v.clone();
                         }
@@ -295,7 +295,7 @@ pub fn component_spec(doc: &Value, key: &str) -> Result<Value, String> {
         o["has"] = json!(has);
         states.insert(state.into(), o);
     }
-    let usage = find(doc, &Query::Component { id: id.to_string(), variant: None, values: None }, None).ok();
+    let usage = find(doc, &Query::Component { id: id.to_string(), variant: None, values: None, partial: false }, None).ok();
     let page_name = pages.iter().find(|(p, _)| *p == page).map(|(_, n)| n.clone()).unwrap_or(Value::Null);
     Ok(json!({
         "id": id,

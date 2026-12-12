@@ -4,7 +4,7 @@
 use serde_json::{json, Map, Value};
 
 use super::notes::{self, Filter, NewNote};
-use super::{palette, place_generated, rename, spec, usages};
+use super::{palette, place_generated, rename, spec, token_modes, usages};
 use crate::js;
 use crate::tools::{fail, mutate, ok, Outcome};
 
@@ -58,7 +58,7 @@ pub fn defs() -> Vec<Value> {
             "사용 현황 찾기",
             "Finds where a token, a main component, or one variant of it is used, before you change it: each use with nodeId, name, canvas page, JSON path, and the style property (via) or how a component is used (instance or swap), counts per page and per variant, and `affected`: components that contain it and how many instances those have. Give token (token id) or component (main id), optionally with variant (variant id) or values ({ \"Size\": \"Large\" }). Token palettes and spec sheets do not count.",
             obj(
-                json!({ "token": str_, "component": str_, "variant": str_, "values": { "type": "object", "additionalProperties": { "type": "string" } }, "limit": { "type": "integer", "minimum": 0, "description": "How many uses to list; default 100 (counts include all)" } }),
+                json!({ "token": str_, "component": str_, "variant": str_, "values": { "type": "object", "additionalProperties": { "type": "string" } }, "partial": { "type": "boolean", "description": "With values: match every variant that has these values, leaving the other properties free (default fills them with the main's values)" }, "limit": { "type": "integer", "minimum": 0, "description": "How many uses to list; default 100 (counts include all)" } }),
                 &[],
             ),
             true,
@@ -96,6 +96,37 @@ pub fn defs() -> Vec<Value> {
             "스펙 시트 만들기",
             "Puts a spec sheet frame for a main component on the canvas (id spec-<component id>): every variant as a real instance, then properties, size and layout, tokens, and states. Running it again replaces it. It is not a site page.",
             obj(json!({ "id": str_, "page": page }), &["id"]),
+            false,
+        ),
+        tool(
+            "get_tokens",
+            "토큰과 모드 보기",
+            "Lists design values (tokens) with their collections and modes: each collection (id, name, modes, the shown mode, media queries that turn a mode on in the exported site) and each token's value in every mode of its collection (ownModes are the modes with their own value; the rest show the first mode's value). A document without tokenCollections has one collection, color, with light and dark (theme picks it). Bind a style value with var(--token-<id>).",
+            obj(json!({}), &[]),
+            true,
+        ),
+        tool(
+            "set_token",
+            "토큰 만들기·고치기",
+            "Adds or changes a token. Give id; for a new one also kind (color, number in px, string) and value. collection puts it in a collection (default color). values sets other modes by name ({ \"dark\": \"#111\" }, { \"large\": 20 }); null removes a mode's own value. delete: true removes the token (check find_usages first).",
+            obj(
+                json!({ "id": str_, "name": str_, "kind": { "type": "string", "enum": ["color", "number", "string"] }, "collection": str_, "value": {}, "values": { "type": "object", "additionalProperties": {} }, "delete": { "type": "boolean" } }),
+                &["id"],
+            ),
+            false,
+        ),
+        tool(
+            "set_collection",
+            "토큰 컬렉션 만들기·고치기",
+            "Adds or changes a token collection and its modes, such as { id: \"text\", name: \"글자 배율\", modes: [\"default\", \"large\"] } or { id: \"motion\", modes: [\"default\", \"reduced\"], media: { \"reduced\": \"(prefers-reduced-motion: reduce)\" } }. The first mode is each token's value. media turns a mode on in the exported site when the query matches. Removing a mode removes its values; delete: true removes an empty collection.",
+            obj(json!({ "id": str_, "name": str_, "modes": { "type": "array", "items": str_, "minItems": 1 }, "media": { "type": "object", "additionalProperties": {} }, "delete": { "type": "boolean" } }), &["id"]),
+            false,
+        ),
+        tool(
+            "select_modes",
+            "보이는 모드 고르기",
+            "Picks the mode the canvas, the preview, and checks show for collections, such as { \"color\": \"dark\", \"text\": \"large\" }. color is stored as theme.",
+            obj(json!({ "modes": { "type": "object", "additionalProperties": { "type": "string" } } }), &["modes"]),
             false,
         ),
     ]
@@ -189,6 +220,13 @@ pub fn run(name: &str, a: &Value, doc: Option<&Value>, errors: &[String]) -> Opt
                     Err(e) => fail(e),
                 },
             }
+        }
+        "get_tokens" => read(&|d| Ok(token_modes::list(d))),
+        "set_token" => mutate(doc, errors, |d| token_modes::set_token(d, a)),
+        "set_collection" => mutate(doc, errors, |d| token_modes::set_collection(d, a)),
+        "select_modes" => {
+            let picks = a.get("modes").and_then(Value::as_object).cloned().unwrap_or_default();
+            mutate(doc, errors, |d| token_modes::select(d, &picks))
         }
         _ => return None,
     })

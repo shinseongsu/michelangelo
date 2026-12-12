@@ -60,6 +60,7 @@ fn component_and_variant_usages() {
         id: id.into(),
         variant: variant.map(str::to_string),
         values: values.and_then(|v| v.as_object().cloned()),
+        partial: false,
     };
     let button = usages::find(&d, &q("button", None, None), None).unwrap();
     // home-card picks the Large variant of the button inside it.
@@ -72,6 +73,11 @@ fn component_and_variant_usages() {
     assert_eq!(button["usages"][4]["inComponent"], json!("card"));
     let large = usages::find(&d, &q("button", None, Some(json!({ "Size": "Large" }))), None).unwrap();
     assert_eq!(usage_ids(&large), ["signup-cta instance", "home-card::card-action values"]);
+    // One property alone: every variant with Size Large, whatever its other properties.
+    let partial = usages::Query::Component { id: "button".into(), variant: None, values: json!({ "Size": "Large" }).as_object().cloned(), partial: true };
+    let partial = usages::find(&d, &partial, None).unwrap();
+    assert_eq!(partial["variants"], json!(["button-large", "button-large-pressed"]));
+    assert_eq!(usage_ids(&partial), ["signup-cta instance", "home-card::card-action values"]);
     let disabled = usages::find(&d, &q("button", Some("button-disabled"), None), None).unwrap();
     assert_eq!(usage_ids(&disabled), ["signup-later instance"]);
     let star = usages::find(&d, &q("icon-star", None, None), None).unwrap();
@@ -132,7 +138,7 @@ fn spec_json_markdown_and_sheet() {
     let parsed = parse_doc(&js::file_text(&next));
     assert!(parsed.doc.is_some(), "{:?}", parsed.errors);
     // The sheet's instances are not usages, and the sheet is not a site page.
-    let button = usages::find(&next, &usages::Query::Component { id: "button".into(), variant: None, values: None }, None).unwrap();
+    let button = usages::find(&next, &usages::Query::Component { id: "button".into(), variant: None, values: None, partial: false }, None).unwrap();
     assert_eq!(button["count"], json!(5));
     assert_eq!(export_html(&next, None), export_html(&d, None));
     let (_, again) = spec::sheet(&next, "button", None).unwrap();
@@ -142,7 +148,8 @@ fn spec_json_markdown_and_sheet() {
 #[test]
 fn notes_through_the_mcp_tools() {
     let mut text = read("library.json");
-    let ctx = ToolContext { design_file: "/ws/design/page.json", guide: "GUIDE", export_file: Some("/ws/site.html"), rules: None, guidelines: None };
+    let ctx =
+        ToolContext { design_file: "/ws/design/page.json", guide: "GUIDE", export_file: Some("/ws/site.html"), rules: None, guidelines: None, history: None };
     let call = |name: &str, args: Value, text: &str| run_tool(name, &args, text, &ctx);
 
     let open: Value = serde_json::from_str(&call("get_notes", json!({}), &text).text).unwrap();
@@ -177,7 +184,8 @@ fn notes_through_the_mcp_tools() {
 #[test]
 fn design_system_tools_through_mcp() {
     let text = read("library.json");
-    let ctx = ToolContext { design_file: "/ws/design/page.json", guide: "GUIDE", export_file: Some("/ws/site.html"), rules: None, guidelines: None };
+    let ctx =
+        ToolContext { design_file: "/ws/design/page.json", guide: "GUIDE", export_file: Some("/ws/site.html"), rules: None, guidelines: None, history: None };
     let call = |name: &str, args: Value, text: &str| run_tool(name, &args, text, &ctx);
     let usages: Value = serde_json::from_str(&call("find_usages", json!({ "component": "button", "values": { "State": "Disabled" } }), &text).text).unwrap();
     assert_eq!(usages["count"], json!(1));

@@ -12,7 +12,7 @@ use crate::js::{self, escape_html as esc};
 use crate::media::{image_src, is_media, lottie_aspect, media_options, media_src};
 use crate::motion::{appear_from, appear_timing, clean_values, legacy_hover, timing, timing_data, transition_decl, Timing, APPEAR_TRIGGERS, PAGE_TRANSITIONS};
 use crate::resolve::{breakpoint_view, expand};
-use crate::tokens::variable_css;
+use crate::tokens::site_css;
 
 const RUNTIME: &str = include_str!("runtime.js");
 
@@ -511,6 +511,12 @@ impl Renderer<'_> {
 
 /// Builds one self-contained HTML file in which each page frame is a page and breakpoints become media queries.
 pub fn export_html(doc: &Value, start_id: Option<&str>) -> String {
+    export_html_with(doc, start_id, false)
+}
+
+/// [`export_html`]; with `force_modes` the token modes the document shows stay on even when a mode's
+/// media query matches (the editor's preview, which follows the mode picked in the editor).
+pub fn export_html_with(doc: &Value, start_id: Option<&str>, force_modes: bool) -> String {
     let empty = Map::new();
     let doc_map = doc.as_object().unwrap_or(&empty);
     let nodes = doc_map.get("nodes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
@@ -564,11 +570,7 @@ pub fn export_html(doc: &Value, start_id: Option<&str>) -> String {
         _ => pages.first().map(|p| text_of(p.get("id"))).unwrap_or_default(),
     };
     let reduced = doc_map.get("reducedMotion").and_then(Value::as_str).filter(|r| ["user", "ignore", "always"].contains(r)).unwrap_or("user");
-    let tokens = if doc_map.get("tokens").and_then(Value::as_array).is_some_and(|t| !t.is_empty()) {
-        format!(":root{{{}}}", variable_css(doc_map))
-    } else {
-        String::new()
-    };
+    let tokens = site_css(doc_map, force_modes);
     let title = pages.first().and_then(|p| js::nullish(p.get("name"))).map(|n| js::string(Some(n))).unwrap_or_else(|| "Site".into());
     let assets = if r.assets.is_empty() {
         String::new()

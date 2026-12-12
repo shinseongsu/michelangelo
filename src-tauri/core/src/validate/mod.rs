@@ -438,6 +438,8 @@ pub fn validate_doc(value: &Value) -> Vec<String> {
     let Some(doc) = value.as_object() else { return vec!["문서는 객체여야 합니다".into()] };
     let mut errors = token_issues(doc).errors;
     errors.extend(crate::library::notes::note_errors(doc));
+    errors.extend(crate::review::status_errors(doc));
+    errors.extend(crate::code::code_errors(doc));
     let mut v = Validator { errors, seen: HashSet::new(), page_ids: HashSet::new(), context_ids: HashSet::new(), mains: vec![], instances: vec![] };
     if doc.get("version").and_then(Value::as_f64) != Some(2.0) {
         v.errors.push("version은 2여야 합니다".into());
@@ -576,6 +578,7 @@ pub fn doc_warnings(doc: &Value) -> Vec<String> {
     let mut out = token_issues(map).warnings;
     out.extend(layout_warnings(map.get("nodes")));
     out.extend(missing_token_refs(map));
+    out.extend(crate::code::code_warnings(map));
     out
 }
 

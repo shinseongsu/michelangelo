@@ -21,6 +21,8 @@ pub struct ToolContext<'a> {
     pub rules: Option<&'a str>,
     /// The project's `design/guidelines.md`, when it has one; get_guide returns it after the guide.
     pub guidelines: Option<&'a str>,
+    /// The project's versions (`design/.history`), for the version tools.
+    pub history: Option<&'a (dyn crate::review::History + Sync)>,
 }
 
 /// The format guide followed by the project's own guidelines, when it has them.
@@ -187,6 +189,8 @@ pub fn tools() -> Vec<Value> {
         ),
     ];
     list.extend(crate::library::tools::defs());
+    list.extend(crate::review::tools::defs());
+    list.extend(crate::code::tools::defs());
     list
 }
 
@@ -323,7 +327,7 @@ fn merge(target: &mut Map<String, Value>, changes: &Value) {
     }
 }
 
-fn outline(nodes: &[&Value], depth: usize, max_depth: f64) -> Vec<String> {
+fn outline(nodes: &[&Value], depth: usize, max_depth: f64, review: &std::collections::HashMap<String, &str>) -> Vec<String> {
     let mut out = Vec::new();
     for n in nodes {
         let get = |k: &str| n.get(k);
@@ -339,6 +343,9 @@ fn outline(nodes: &[&Value], depth: usize, max_depth: f64) -> Vec<String> {
         }
         if js::truthy(get("hidden")) {
             tags.push("hidden".into());
+        }
+        if let Some(r) = (depth == 0).then(|| get("id").and_then(Value::as_str).and_then(|id| review.get(id))).flatten() {
+            tags.push((*r).into());
         }
         if let Some(g) = get(crate::library::GENERATED).and_then(Value::as_str) {
             tags.push(format!("generated {g}"));
@@ -366,7 +373,7 @@ fn outline(nodes: &[&Value], depth: usize, max_depth: f64) -> Vec<String> {
         ));
         if ((depth + 1) as f64) < max_depth && js::truthy(get("children")) {
             if let Some(children) = get("children").and_then(Value::as_array) {
-                out.extend(outline(&children.iter().collect::<Vec<_>>(), depth + 1, max_depth));
+                out.extend(outline(&children.iter().collect::<Vec<_>>(), depth + 1, max_depth, review));
             }
         }
     }
@@ -395,7 +402,16 @@ pub(crate) fn mutate(doc: Option<&Value>, errors: &[String], change: impl FnOnce
     let checked = parse_doc(&text);
     match checked.doc {
         None => fail(format!("저장하지 않았습니다. 결과가 올바르지 않습니다:\n{}", checked.errors.join("\n"))),
-        Some(valid) => Outcome { text: with_warnings(&message, &valid), write: Some(text), ..Default::default() },
+        Some(valid) => {
+            // A reviewed frame this edit changed is told first, so the agent tells the person.
+            let touched = crate::review::touched_reviewed(doc, &valid);
+            let message = if touched.is_empty() {
+                message
+            } else {
+                format!("검토 완료 프레임이 바뀌었습니다: {}. 사람에게 다시 검토를 받으세요.\n{message}", touched.join(", "))
+            };
+            Outcome { text: with_warnings(&message, &valid), write: Some(text), ..Default::default() }
+        }
     }
 }
 
@@ -430,14 +446,15 @@ pub fn run_tool(name: &str, args: &Value, file_text: &str, ctx: &ToolContext) ->
             let max = js::nullish(a.get("maxDepth")).and_then(Value::as_f64).unwrap_or(f64::INFINITY);
             let file = format!("file: {}", ctx.design_file);
             let has_pages = doc.get("pages").and_then(Value::as_array).is_some_and(|p| !p.is_empty());
+            let review = crate::review::tools::outline_tags(doc);
             if !has_pages {
                 let nodes: Vec<&Value> = doc["nodes"].as_array().map(|n| n.iter().collect()).unwrap_or_default();
-                return ok(format!("{file}\n{}", outline(&nodes, 0, max).join("\n")));
+                return ok(format!("{file}\n{}", outline(&nodes, 0, max, &review).join("\n")));
             }
             let mut lines = vec![file];
             for (id, page_name) in canvas_pages(doc) {
                 lines.push(format!("# page {id} \"{}\"", js::string(Some(&page_name))));
-                lines.extend(outline(&nodes_on_page(doc, &id), 0, max));
+                lines.extend(outline(&nodes_on_page(doc, &id), 0, max, &review));
             }
             ok(lines.join("\n"))
         }
@@ -615,6 +632,9 @@ pub fn run_tool(name: &str, args: &Value, file_text: &str, ctx: &ToolContext) ->
                 ..Default::default()
             }
         }
-        _ => crate::library::tools::run(name, &a, doc, errors).unwrap_or_else(|| fail(format!("알 수 없는 도구: {name}"))),
+        _ => crate::library::tools::run(name, &a, doc, errors)
+            .or_else(|| crate::review::tools::run(name, &a, doc, errors, file_text, ctx.history.map(|h| h as &dyn crate::review::History)))
+            .or_else(|| crate::code::tools::run(name, &a, doc, errors))
+            .unwrap_or_else(|| fail(format!("알 수 없는 도구: {name}"))),
     }
 }

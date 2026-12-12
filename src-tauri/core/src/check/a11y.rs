@@ -12,29 +12,47 @@ use super::walk::{spots, Loc};
 use super::{display_name, short, Config, Finding, Fix, Report, Severity};
 use crate::doc::canvas_pages;
 use crate::js;
+use crate::modes;
 use crate::resolve::{expand, SEP};
 
 const MEDIA: [&str; 4] = ["image", "video", "lottie", "rive"];
 
-/// Token values for one theme, ready to replace `var(--token-<id>)`.
+/// Token values for one theme (one combination of color modes), ready to replace `var(--token-<id>)`.
 struct Theme {
-    name: &'static str,
+    name: String,
     vars: HashMap<String, String>,
 }
 
+/// Contrast is checked in every combination of the modes of collections with color tokens.
+const MAX_THEMES: usize = 32;
+
 fn themes(doc: &Value) -> Vec<Theme> {
     let list: Vec<&Map<String, Value>> = doc.get("tokens").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).collect();
-    let has_dark = list.iter().any(|t| js::truthy(t.get("dark")));
-    let make = |name: &'static str, dark: bool| Theme {
-        name,
-        vars: list
-            .iter()
+    let vars = |chosen: &HashMap<String, String>| -> HashMap<String, String> {
+        list.iter()
             .map(|t| {
-                let v = t.get("dark").filter(|d| dark && js::truthy(Some(d))).or(t.get("value"));
                 let unit = if t.get("kind").is_some_and(|k| k == "number") { "px" } else { "" };
-                (js::string(t.get("id")), format!("{}{unit}", js::string(v)))
+                (js::string(t.get("id")), format!("{}{unit}", js::string(modes::value_with(t, chosen))))
             })
-            .collect(),
+            .collect()
+    };
+    let empty = Map::new();
+    let map = doc.as_object().unwrap_or(&empty);
+    if modes::uses_modes(map) {
+        let mut ids: Vec<String> = Vec::new();
+        for t in list.iter().filter(|t| t.get("kind").is_some_and(|k| k == "color")) {
+            let c = modes::collection_of(t).to_string();
+            if !ids.contains(&c) {
+                ids.push(c);
+            }
+        }
+        return modes::combinations(map, &ids, MAX_THEMES).into_iter().map(|(name, chosen)| Theme { vars: vars(&chosen), name }).collect();
+    }
+    let has_dark = list.iter().any(|t| js::truthy(t.get("dark")));
+    let make = |name: &str, dark: bool| {
+        let mut chosen = HashMap::new();
+        chosen.insert(modes::COLOR.to_string(), if dark { "dark" } else { "light" }.to_string());
+        Theme { name: name.into(), vars: vars(&chosen) }
     };
     if has_dark {
         vec![make("light", false), make("dark", true)]
@@ -64,12 +82,8 @@ impl Theme {
         out
     }
 
-    fn label(&self) -> &'static str {
-        if self.name == "dark" {
-            "다크"
-        } else {
-            "라이트"
-        }
+    fn label(&self) -> String {
+        self.name.split(" · ").map(modes::mode_label).collect::<Vec<_>>().join(" · ")
     }
 }
 
@@ -242,7 +256,7 @@ impl Walk<'_> {
             return;
         }
         self.pairs.entry((shown.hex(), bg.hex())).or_insert((js::round(*ratio, 2), 0)).1 += 1;
-        let which: Vec<&str> = failing.iter().map(|(i, _)| self.themes[*i].label()).collect();
+        let which: Vec<String> = failing.iter().map(|(i, _)| self.themes[*i].label()).collect();
         let name = display_name(node, id);
         let size = if *need < 4.5 { "큰 글씨" } else { "글씨" };
         let message = format!(
@@ -258,7 +272,7 @@ impl Walk<'_> {
         f.current = fg[failing[0].0].clone().map(Value::String);
         f.extra.insert("ratio".into(), json!(js::round(*ratio, 2)));
         f.extra.insert("required".into(), json!(need));
-        f.extra.insert("themes".into(), json!(failing.iter().map(|(i, _)| self.themes[*i].name).collect::<Vec<_>>()));
+        f.extra.insert("themes".into(), json!(failing.iter().map(|(i, _)| self.themes[*i].name.clone()).collect::<Vec<_>>()));
         if let Some(c) = better(shown, bg, *need) {
             f.suggestion = Some(c.hex());
             let literal = style_str(node, "color").is_some_and(|c| !c.contains("var("));
@@ -390,7 +404,7 @@ pub fn check(doc: &Value, config: &Config, page: Option<&str>) -> Report {
     }
     raw_checks(doc, config, page, &mut walk.findings);
     let mut report = Report { findings: walk.findings, extra: Map::new() };
-    let themes: Vec<&str> = walk.themes.iter().map(|t| t.name).collect();
+    let themes: Vec<&str> = walk.themes.iter().map(|t| t.name.as_str()).collect();
     let mut pairs: Vec<_> = walk.pairs.iter().collect();
     pairs.sort_by(|a, b| b.1 .1.cmp(&a.1 .1).then(a.0.cmp(b.0)));
     let pairs: Vec<Value> =

@@ -310,6 +310,11 @@ pub fn expand(nodes: &[Value]) -> Vec<Value> {
     Expander { components }.go(nodes, &[])
 }
 
+/// One instance (or any layer) expanded with the given main components, by id.
+pub fn expand_with(node: &Value, components: &Map<String, Value>) -> Value {
+    Expander { components: components.clone() }.expand_one(node, &[])
+}
+
 fn apply_overrides_deep(node: &Value, overrides: &Map<String, Value>) -> Value {
     let Some(map) = node.as_object() else { return node.clone() };
     let mut o = apply_override(map, overrides.get(&js::string(map.get("id"))));

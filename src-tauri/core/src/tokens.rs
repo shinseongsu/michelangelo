@@ -1,10 +1,13 @@
-//! Design values (tokens) and the light/dark theme. A token becomes the CSS variable `--token-<id>`,
+//! Design values (tokens) and the modes they show (see [`crate::modes`]). A token becomes the CSS variable `--token-<id>`,
 //! and a style value binds to it with `"var(--token-<id>)"`. `number` tokens are px and are stored as
 //! JSON numbers; a number written as a string ("4", as older files did) still works with a warning.
+
+use std::collections::HashMap;
 
 use serde_json::{Map, Value};
 
 use crate::js;
+use crate::modes;
 use crate::Issues;
 
 pub const TOKEN_KINDS: [&str; 3] = ["color", "number", "string"];
@@ -43,12 +46,13 @@ fn check_value(kind: &str, value: Option<&Value>, at: &str, out: &mut Issues) {
 /// Problems with `tokens` and `theme`. Errors make the file invalid; warnings do not.
 pub fn token_issues(doc: &Map<String, Value>) -> Issues {
     let mut out = Issues::default();
-    if let Some(theme) = doc.get("theme") {
-        if theme != "light" && theme != "dark" {
-            out.errors.push("theme: light 또는 dark가 필요합니다".into());
-        }
-    }
-    let Some(tokens) = doc.get("tokens") else { return out };
+    out.errors.extend(modes::theme_error(doc));
+    let more = modes::mode_issues(doc, &check_value);
+    let Some(tokens) = doc.get("tokens") else {
+        out.errors.extend(more.errors);
+        out.warnings.extend(more.warnings);
+        return out;
+    };
     let Some(tokens) = tokens.as_array() else {
         out.errors.push("tokens: 배열이어야 합니다 (예: [{ \"id\": \"brand\", \"name\": \"Brand\", \"kind\": \"color\", \"value\": \"#6366f1\" }])".into());
         return out;
@@ -80,6 +84,8 @@ pub fn token_issues(doc: &Map<String, Value>) -> Issues {
             check_value(kind, t.get("dark"), &format!("{at}.dark"), &mut out);
         }
     }
+    out.errors.extend(more.errors);
+    out.warnings.extend(more.warnings);
     out
 }
 
@@ -137,27 +143,61 @@ pub fn token_ref(value: Option<&Value>) -> Option<&str> {
     is_token_id(id).then_some(id)
 }
 
-/// The value a token shows in the document's theme.
-fn themed_value<'a>(t: &'a Map<String, Value>, theme: Option<&Value>) -> Option<&'a Value> {
-    let dark = t.get("dark");
-    if theme.is_some_and(|v| v == "dark") && dark.is_some_and(|d| d != "") {
-        dark
-    } else {
-        t.get("value")
-    }
-}
-
-/// `--token-<id>:<value>` declarations for the document's theme, joined with `;`; number tokens are px.
-pub fn variable_css(doc: &Map<String, Value>) -> String {
+/// `--token-<id>:<value>` declarations for the tokens `keep` accepts, each in the mode `chosen`
+/// picks for its collection, joined with `;`; number tokens are px.
+pub fn declarations_with(doc: &Map<String, Value>, chosen: &HashMap<String, String>, keep: &dyn Fn(&Map<String, Value>) -> bool) -> String {
     let Some(tokens) = doc.get("tokens").and_then(Value::as_array) else { return String::new() };
     let mut vars: Map<String, Value> = Map::new();
-    for t in tokens.iter().filter_map(Value::as_object) {
+    for t in tokens.iter().filter_map(Value::as_object).filter(|t| keep(t)) {
         let id: String = js::string(t.get("id")).chars().map(|c| if is_token_char(c) { c } else { '-' }).collect();
         let unit = if t.get("kind").is_some_and(|k| k == "number") { "px" } else { "" };
-        let value: String = format!("{}{unit}", js::string(themed_value(t, doc.get("theme")))).chars().filter(|c| !";{}<>".contains(*c)).collect();
+        let value: String = format!("{}{unit}", js::string(modes::value_with(t, chosen))).chars().filter(|c| !";{}<>".contains(*c)).collect();
         vars.insert(format!("--token-{id}"), Value::String(value));
     }
     js::entries(&vars).into_iter().map(|(k, v)| format!("{k}:{}", v.as_str().unwrap_or_default())).collect::<Vec<_>>().join(";")
+}
+
+/// `--token-<id>:<value>` declarations for the document's shown modes, joined with `;`.
+pub fn variable_css(doc: &Map<String, Value>) -> String {
+    declarations_with(doc, &modes::selected(doc), &|_| true)
+}
+
+/// The CSS for tokens in the exported site: the shown modes on `:root`, and when the document lists
+/// collections, every other mode under `data-mode-<collection>` and its media query.
+pub fn site_css(doc: &Map<String, Value>, force: bool) -> String {
+    if !doc.get("tokens").and_then(Value::as_array).is_some_and(|t| !t.is_empty()) {
+        return String::new();
+    }
+    let shown = modes::selected(doc);
+    let mut out = format!(":root{{{}}}", variable_css(doc));
+    if !modes::uses_modes(doc) {
+        return out;
+    }
+    for c in modes::collections(doc) {
+        let attr = format!("data-mode-{}", c.id);
+        let picked = shown.get(&c.id).cloned().unwrap_or_default();
+        for m in &c.modes {
+            let mut chosen = shown.clone();
+            chosen.insert(c.id.clone(), m.clone());
+            let decls = declarations_with(doc, &chosen, &|t| modes::collection_of(t) == c.id);
+            if decls.is_empty() {
+                continue;
+            }
+            out.push_str(&format!(":root[{attr}=\"{m}\"]{{{decls}}}"));
+            let clean = |q: &str| -> String { q.chars().filter(|c| !"{}<>;".contains(*c)).collect() };
+            let media_of = |mode: &str| c.media.iter().find(|(x, _)| x == mode).map(|(_, q)| q.as_str());
+            if force || *m == picked {
+                continue;
+            }
+            if let Some(q) = media_of(m) {
+                out.push_str(&format!("@media {}{{:root:not([{attr}]){{{decls}}}}}", clean(q)));
+            } else if let (true, Some(q)) = (m == c.base(), media_of(&picked)) {
+                // The document shows a mode with a query (dark); people whose device does not match get the first mode.
+                out.push_str(&format!("@media not all and {}{{:root:not([{attr}]){{{decls}}}}}", clean(q)));
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

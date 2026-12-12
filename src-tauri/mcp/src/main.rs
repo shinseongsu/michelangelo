@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use michelangelo_core::tools::{self, Outcome, ToolContext};
+use michelangelo_shared::history::FileHistory;
 use michelangelo_shared::{atomic_write, design_file, seed_mcp, workspace_dir, GUIDE};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
@@ -48,12 +49,14 @@ impl Michelangelo {
         let design_file = self.file.to_string_lossy();
         let rules = fs::read_to_string(self.workspace.join(michelangelo_core::check::RULES_FILE)).ok();
         let guidelines = fs::read_to_string(self.workspace.join(michelangelo_core::check::GUIDELINES_FILE)).ok();
+        let history = FileHistory::new(&self.workspace);
         let ctx = ToolContext {
             design_file: &design_file,
             guide: GUIDE,
             export_file: export_file.as_deref(),
             rules: rules.as_deref(),
             guidelines: guidelines.as_deref(),
+            history: Some(&history),
         };
         let run = || tools::run_tool(name, args, &text, &ctx);
         let outcome = match std::thread::scope(|s| std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, run).map(|h| h.join())) {
@@ -62,6 +65,10 @@ impl Michelangelo {
             Err(e) => return fail(format!("내부 오류: {e}")),
         };
         if let Some(next) = &outcome.write {
+            // The design before an agent's first edit in a while stays as a version, so a person can compare and go back.
+            if let Err(e) = history.checkpoint(&text, "AI 편집 전") {
+                eprintln!("[michelangelo-mcp] could not keep a version: {e}");
+            }
             if let Err(e) = atomic_write(&self.file, next) {
                 return fail(format!("저장하지 못했습니다: {e}"));
             }
@@ -170,7 +177,17 @@ mod tests {
                 "rename_token",
                 "make_token_palette",
                 "get_component_spec",
-                "make_spec_sheet"
+                "make_spec_sheet",
+                "get_tokens",
+                "set_token",
+                "set_collection",
+                "select_modes",
+                "list_versions",
+                "save_version",
+                "compare_versions",
+                "restore_version",
+                "mark_ready",
+                "get_code"
             ]
         );
         assert_eq!(server.call("get_guide", &json!({})).text, GUIDE);
@@ -194,6 +211,34 @@ mod tests {
         assert!(!exported.is_error, "{}", exported.text);
         assert_eq!(exported.text, format!("내보냄: {}", ws.join("page.html").display()));
         assert!(fs::read_to_string(ws.join("page.html")).unwrap().contains("<html"));
+    }
+
+    #[test]
+    fn edits_keep_a_version_before_them_and_versions_compare() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path().join("ws");
+        let server = Michelangelo::new(ws.clone()).unwrap();
+        let before = fs::read_to_string({
+            server.call("get_outline", &json!({}));
+            design_file(&ws)
+        })
+        .unwrap();
+        let edit = server.call("update_layer", &json!({ "id": "hero", "changes": { "name": "Hero v2" } }));
+        assert!(!edit.is_error, "{}", edit.text);
+        let list: Value = serde_json::from_str(&server.call("list_versions", &json!({})).text).unwrap();
+        let first = &list["versions"][0];
+        assert_eq!(first["label"], "AI 편집 전");
+        assert!(ws.join("design/.history/index.json").exists());
+        let id = first["id"].as_str().unwrap();
+        let diff = server.call("compare_versions", &json!({ "from": id, "format": "text" }));
+        assert!(diff.text.contains("name: \"Hero\" → \"Hero v2\"") || diff.text.contains("Hero v2"), "{}", diff.text);
+        // A second edit right after does not keep another automatic version.
+        server.call("update_layer", &json!({ "id": "hero", "changes": { "name": "Hero v3" } }));
+        let list: Value = serde_json::from_str(&server.call("list_versions", &json!({})).text).unwrap();
+        assert_eq!(list["versions"].as_array().unwrap().len(), 1);
+        let back = server.call("restore_version", &json!({ "id": id }));
+        assert!(!back.is_error, "{}", back.text);
+        assert_eq!(fs::read_to_string(design_file(&ws)).unwrap(), before);
     }
 
     #[test]

@@ -56,6 +56,12 @@ fn set_entries(main: &Map<String, Value>) -> Vec<(State, Values)> {
     out
 }
 
+/// Every variant (and the main, as `None`) whose values include all of `some`; properties left out
+/// of `some` may have any value.
+pub fn states_with(main: &Map<String, Value>, some: &Values) -> Vec<State> {
+    set_entries(main).into_iter().filter(|(_, values)| some.iter().all(|(k, v)| values.get(k) == Some(v))).map(|(id, _)| id).collect()
+}
+
 /// The variant showing `wanted`, or the closest one (most matching properties, earliest first).
 fn match_variant(main: &Map<String, Value>, wanted: &Values) -> (State, bool) {
     let target = fill(main, Some(&Value::Object(wanted.clone())));

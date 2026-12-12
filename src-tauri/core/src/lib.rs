@@ -28,6 +28,10 @@
 //!   (Tauri command `design_library`) both run it. The editor adds, closes, and reopens notes itself
 //!   (`src/notes.ts`), because sending a large document for a one-line change would be slow; the
 //!   result is the same shape, and `validate` checks it.
+//! - [`modes`] holds token collections and modes (the light/dark theme is the `color` collection);
+//!   [`library::token_modes`] the MCP tools that edit them. [`review`] compares versions of the
+//!   design (the version files live in `design/.history`, kept by `michelangelo-shared`) and marks
+//!   reviewed frames; [`code`] connects main components to code components and writes React.
 //!
 //! # Same results as before
 //!
@@ -44,6 +48,7 @@
 //! background no longer exports `background:undefined`.
 
 pub mod check;
+pub mod code;
 pub mod components;
 pub mod css;
 pub mod doc;
@@ -53,8 +58,10 @@ pub mod layout;
 pub mod library;
 pub mod media;
 pub mod model;
+pub mod modes;
 pub mod motion;
 pub mod resolve;
+pub mod review;
 pub mod tokens;
 pub mod tools;
 pub mod validate;

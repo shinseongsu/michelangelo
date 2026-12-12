@@ -49,10 +49,39 @@ pub fn sheet_frame(id: &str, kind: &str, name: &str, page: &str, at: (f64, f64),
     f.insert("x".into(), json!(at.0));
     f.insert("y".into(), json!(at.1));
     f.insert("width".into(), json!(width));
-    f.insert("height".into(), json!(800));
+    f.insert("height".into(), json!(0));
     f.shift_remove("widthMode");
     f.insert("style".into(), json!({ "background": PAPER, "borderRadius": 24, "border": format!("1px solid {LINE}") }));
-    Value::Object(f)
+    let mut frame = Value::Object(f);
+    // The frame hugs its content; store about the height the canvas draws, not a placeholder.
+    frame["height"] = json!(hug_height(&frame).ceil());
+    frame
+}
+
+/// About how tall a stack that hugs its content draws: its padding, its children in a column, row,
+/// or grid, and the gaps between them. Text heights are the estimates `text` stores.
+pub fn hug_height(node: &Value) -> f64 {
+    let own = js::finite(node.get("height")).unwrap_or(0.0);
+    let Some(layout) = node.get("layout").filter(|_| node.get("heightMode").is_some_and(|m| m == "hug")) else { return own };
+    let kids: Vec<f64> = node.get("children").and_then(Value::as_array).into_iter().flatten().map(hug_height).collect();
+    let n = |k: &str| js::finite(layout.get(k)).unwrap_or(0.0);
+    let gap = n("gap");
+    let row_gap = js::finite(layout.get("rowGap")).unwrap_or(gap);
+    let padding = n("padding") * 2.0;
+    if kids.is_empty() {
+        return padding;
+    }
+    let between = |g: f64, count: usize| g * (count.saturating_sub(1)) as f64;
+    let content = match layout.get("direction").and_then(Value::as_str) {
+        Some("row") => kids.iter().copied().fold(0.0, f64::max),
+        Some("grid") => {
+            let columns = js::finite(layout.get("columns")).unwrap_or(3.0).max(1.0) as usize;
+            let rows: Vec<f64> = kids.chunks(columns).map(|r| r.iter().copied().fold(0.0, f64::max)).collect();
+            rows.iter().sum::<f64>() + between(row_gap, rows.len())
+        }
+        _ => kids.iter().sum::<f64>() + between(gap, kids.len()),
+    };
+    padding + content
 }
 
 /// A section: a heading and its content.
@@ -102,7 +131,20 @@ pub fn make(doc: &Value, page: Option<&str>) -> Result<(Value, bool), String> {
     let page = existing.and_then(|n| n.get("page")).and_then(Value::as_str).map(str::to_string).unwrap_or(page);
     let id = |s: &str| format!("{PALETTE_ID}-{s}");
     let tid = |t: &Value| js::string(t.get("id"));
-    let has_dark = |t: &Value| t.get("dark").is_some_and(|d| d != "");
+    let empty = Map::new();
+    let all = crate::modes::collections(doc.as_object().unwrap_or(&empty));
+    // The first mode's value, then every other mode that has its own (`#fff · 다크 #111`).
+    let shown_values = |t: &Value| -> String {
+        let mut out = token_value(t, "value");
+        let Some(map) = t.as_object() else { return out };
+        if let Some(c) = all.iter().find(|c| c.id == crate::modes::collection_of(map)) {
+            for m in c.modes.iter().skip(1).filter(|m| crate::modes::has_value(map, m)) {
+                let v = crate::modes::value_in(map, m).cloned();
+                out.push_str(&format!(" · {} {}", crate::modes::mode_label(m), token_value(&json!({ "v": v }), "v")));
+            }
+        }
+        out
+    };
     let mut sections = Vec::new();
 
     let colors: Vec<&&Value> = tokens.iter().filter(|t| t.get("kind").is_some_and(|k| k == "color")).collect();
@@ -113,7 +155,7 @@ pub fn make(doc: &Value, page: Option<&str>) -> Result<(Value, bool), String> {
                 let i = tid(t);
                 let swatch = json!({ "id": id(&format!("{i}-swatch")), "type": "rectangle", "name": "Swatch", "x": 0, "y": 0, "width": 200, "height": 72, "widthMode": "fill",
                     "style": { "background": format!("var(--token-{i})"), "borderRadius": 12, "border": format!("1px solid {LINE}") } });
-                let value = if has_dark(t) { format!("{} · 다크 {}", token_value(t, "value"), token_value(t, "dark")) } else { token_value(t, "value") };
+                let value = shown_values(t);
                 let mut card = stack(id(&format!("{i}-card")), &js::string(t.get("name")), "column", 6.0, 0.0, vec![
                     swatch,
                     text(id(&format!("{i}-name")), "Name", &js::string(t.get("name")), 14.0, 700, INK),

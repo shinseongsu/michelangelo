@@ -11,6 +11,7 @@ pub mod notes;
 pub mod palette;
 pub mod rename;
 pub mod spec;
+pub mod token_modes;
 pub mod tools;
 pub mod usages;
 
@@ -145,6 +146,7 @@ pub fn run(doc: &Value, op: &str, args: &Value) -> Result<Value, String> {
             let (frame, replaced) = spec::sheet(doc, s("id").unwrap_or_default(), s("page"))?;
             Ok(json!({ "frame": frame, "replaced": replaced }))
         }
+        "code" => Ok(json!({ "code": crate::code::react::react_code(doc, s("id").unwrap_or_default())? })),
         other => Err(format!("알 수 없는 요청: {other}")),
     }
 }

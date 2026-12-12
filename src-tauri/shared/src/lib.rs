@@ -5,6 +5,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub mod history;
 pub mod recent;
 
 /// The design format guide agents read. The app writes it to `.michelangelo/guide.md` in each project.

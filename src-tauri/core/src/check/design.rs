@@ -132,16 +132,11 @@ fn number_uses(t: &Map<String, Value>) -> Vec<Cat> {
 }
 
 fn tokens(doc: &Value) -> Vec<Token> {
-    let dark = doc.get("theme").is_some_and(|t| t == "dark");
+    let empty = Map::new();
+    let chosen = crate::modes::selected(doc.as_object().unwrap_or(&empty));
     let mut out = Vec::new();
     for t in doc.get("tokens").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object) {
-        let shown = match t.get("dark").filter(|d| dark && js::truthy(Some(d))) {
-            Some(d) => d,
-            None => match t.get("value") {
-                Some(v) => v,
-                None => continue,
-            },
-        };
+        let Some(shown) = crate::modes::value_with(t, &chosen) else { continue };
         let kind = t.get("kind").and_then(Value::as_str).unwrap_or_default();
         let number = match shown {
             Value::Number(n) => n.as_f64(),
