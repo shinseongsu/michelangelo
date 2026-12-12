@@ -6,6 +6,8 @@ import type { DesignDoc } from './doc';
 import { specSourcesChanged } from './library';
 import type { RefreshResult } from './library';
 import { newActivity, noteMarks } from './notes';
+import { renderFrame, toBase64 } from './frameRender';
+import { history } from './history';
 import { checkSite } from './siteRun';
 import { transport } from './transport';
 import type { Store } from './useDesignDoc';
@@ -26,8 +28,22 @@ export function useSiteCheckRequests(store: Store, onNotice: (text: string) => v
   useEffect(() => {
     if (!isDesktop()) return;
     let busy = Promise.resolve();
-    const answer = (request: { id: string; page?: string }) =>
+    const answer = (request: { id: string; page?: string; kind?: string; frame?: string; from?: string; to?: string; maxSize?: number }) =>
       (busy = busy.then(async () => {
+        if (request.kind === 'render') {
+          // diff_image: the frame of two versions as pictures; the server compares them.
+          try {
+            const docOf = (id?: string) => (!id || id === 'current' ? Promise.resolve(store.get()) : history.read(id));
+            const [a, b] = await Promise.all([docOf(request.from), docOf(request.to)]);
+            const size = request.maxSize ?? 800;
+            const before = toBase64(await renderFrame(a, request.frame ?? '', size));
+            const after = toBase64(await renderFrame(b, request.frame ?? '', size));
+            await transport.siteCheckDone?.(request.id, { report: { before, after } });
+          } catch (e) {
+            await transport.siteCheckDone?.(request.id, { error: String(e) }).catch(() => {});
+          }
+          return;
+        }
         onNotice('AI가 요청한 사이트 점검 중');
         try {
           // The top bar changes at most every few seconds: each change draws the whole editor again.
@@ -45,7 +61,7 @@ export function useSiteCheckRequests(store: Store, onNotice: (text: string) => v
         }
       }));
     const take = () =>
-      void invoke<{ id: string; page?: string }[]>('site_check_take')
+      void invoke<{ id: string; page?: string; kind?: string }[]>('site_check_take')
         .then((list) => list.forEach(answer))
         .catch(() => {});
     take();

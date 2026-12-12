@@ -7,7 +7,7 @@ import { findNode } from './doc';
  * and review marks, then every main component it uses); test/review.test.ts pins the two together.
  */
 export const READY = 'ready';
-const NOT_CONTENT = ['x', 'y', 'page', 'status', 'readyHash', 'readyAt'];
+const NOT_CONTENT = ['x', 'y', 'page', 'status', 'readyHash', 'readyAt', 'readyBy'];
 
 export function fnv(s: string): string {
   let h = 0x811c9dc5;
@@ -59,7 +59,7 @@ export function markReady(doc: DesignDoc, id: string, ready: boolean): DesignDoc
     ...doc,
     nodes: doc.nodes.map((n) => {
       if (n.id !== id) return n;
-      const { status: _s, readyHash: _h, readyAt: _a, ...rest } = n;
+      const { status: _s, readyHash: _h, readyAt: _a, readyBy: _b, ...rest } = n;
       return ready ? { ...rest, status: READY, readyHash: frameHash(doc, n), readyAt: new Date().toISOString().replace(/\.\d+Z$/, 'Z') } : rest;
     }),
   };

@@ -1,11 +1,12 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
+import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { findNode, findPath, insertNodes, moveNode, newId, parentOf } from './doc';
 import type { ReviewState } from './review';
 import type { DesignDoc, DesignNode, NodeType } from './doc';
 import { nodeElement } from './dom';
 import { canvasMoved } from './canvasActivity';
 import { nodeCss } from './render';
+import { viewportVariables } from './tokens';
 import { paddingOf } from './layout';
 import { isMedia } from './media';
 import { MediaPlayer } from './MediaPlayer';
@@ -92,6 +93,18 @@ const NodeView = memo(
     a.onEditDone === b.onEditDone &&
     (a.editingId === b.editingId || (!containsId(a.node, a.editingId) && !containsId(a.node, b.editingId))),
 );
+
+/** A viewport-width collection's values for a frame of this width, as CSS variables (none without such a collection). */
+function viewportStyle(doc: DesignDoc, width: number): CSSProperties | undefined {
+  const vars = viewportVariables(doc, width);
+  return Object.keys(vars).length ? (vars as CSSProperties) : undefined;
+}
+
+/** Wraps a top-level frame in its viewport-width values; without a viewport-width collection it adds nothing to the page. */
+function ViewportVars({ doc, width, children }: { doc: DesignDoc; width: number; children: ReactNode }) {
+  const style = viewportStyle(doc, width);
+  return style ? <div style={style}>{children}</div> : <>{children}</>;
+}
 
 /** Whether the text being edited is inside this layer, so only that branch re-renders when editing starts or stops. */
 function containsId(node: DesignNode, id: string | null): boolean {
@@ -906,15 +919,17 @@ export function Canvas({
       <div ref={worldRef} className="world" style={{ transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})` }}>
         {shown.map((node) => (
           <Fragment key={node.id}>
-            {node.component && isComponentSet(node) ? (
-              <VariantSet main={node} context={context} editingId={editingId} onEditDone={onEditDone} />
-            ) : culled.has(node.id) ? (
-              <Placeholder node={node} size={sizes.current.get(node.id)} />
-            ) : (
-              <NodeView node={node} editingId={context === null ? editingId : null} onEditDone={onEditDone} />
-            )}
+            <ViewportVars doc={doc} width={node.width}>
+              {node.component && isComponentSet(node) ? (
+                <VariantSet main={node} context={context} editingId={editingId} onEditDone={onEditDone} />
+              ) : culled.has(node.id) ? (
+                <Placeholder node={node} size={sizes.current.get(node.id)} />
+              ) : (
+                <NodeView node={node} editingId={context === null ? editingId : null} onEditDone={onEditDone} />
+              )}
+            </ViewportVars>
             {node.breakpoints?.map((bp, i) => (
-              <div key={bp.id} data-bp-root={bp.id}>
+              <div key={bp.id} data-bp-root={bp.id} style={viewportStyle(doc, bp.width)}>
                 <NodeView node={atX(breakpointView(node, bp), breakpointX(node, i))} editingId={context === bp.id ? editingId : null} onEditDone={onEditDone} />
               </div>
             ))}

@@ -26,6 +26,7 @@ const PATHS = {
   note: 'M5 4h14v12H10l-5 4z',
   library: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM17 14v6M14 17h6',
   history: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4M12 8v4l3 2',
+  branch: 'M7 4v16M7 15a5 5 0 0 0 5-5h2M17 10a2 2 0 1 0 0-.01M7 4a2 2 0 1 0 0 .01',
   arrowRight: 'M4 12h15M13 6l6 6-6 6',
   arrowDown: 'M12 4v15M6 13l6 6 6-6',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',

@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import type { DesignDoc } from './doc';
 import { FrameShot } from './FrameShot';
+import { renderFrame, toBase64 } from './frameRender';
 import { history, KIND_LABEL, shortValue, summaryLine, versionDate } from './history';
-import type { CompareReport, Version } from './history';
+import type { CompareReport, ImageDiffSummary, Version } from './history';
 import { Icon } from './Icons';
 import type { Store } from './useDesignDoc';
 
@@ -13,18 +15,35 @@ interface Props {
   startWith?: string;
   /** With `startWith`: shows this frame's pictures before and after. */
   startFrame?: string;
+  /** With `startWith`: compares with this version instead of the design now. */
+  startTo?: string;
+  /** With `startFrame`: shows the changed pixels too. */
+  startDiff?: boolean;
   onReveal: (target: { nodeId: string; page?: string }) => void;
   onNotice: (text: string) => void;
   onClose: () => void;
 }
 
+/** Shows only the difference part of the core's side-by-side picture, as wide as the panel. */
+function diffCrop(s: ImageDiffSummary): CSSProperties {
+  const w = Math.max(s.sizeBefore[0], s.sizeAfter[0]);
+  return { width: `${((3 * w + 64) / w) * 100}%`, marginLeft: `-${((2 * w + 48) / w) * 100}%`, marginTop: `-${(16 / w) * 100}%`, maxWidth: 'none' };
+}
+
 /** 기록: saved versions, what changed since one of them (layers and frame pictures), and going back to it. */
-export function HistoryPanel({ doc, store, startWith, startFrame, onReveal, onNotice, onClose }: Props) {
+export function HistoryPanel({ store, startWith, startFrame, startTo, startDiff, onReveal, onNotice, onClose }: Props) {
   const [versions, setVersions] = useState<Version[] | null>(null);
   const [label, setLabel] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const [report, setReport] = useState<CompareReport | null>(null);
-  const [frame, setFrame] = useState<{ id: string; before: DesignDoc | null } | null>(null);
+  const [frame, setFrame] = useState<{ id: string; before: DesignDoc | null; after: DesignDoc | null } | null>(null);
+  const [to, setTo] = useState(startTo ?? 'current');
+  const [pixels, setPixels] = useState<{ png: string; summary: ImageDiffSummary } | null>(null);
+  const pixelRef = useRef<HTMLElement>(null);
+  // The picture of the changed pixels comes in below the fold of the panel; show it.
+  useEffect(() => {
+    if (pixels) pixelRef.current?.scrollIntoView({ block: 'center' });
+  }, [pixels]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
 
@@ -40,20 +59,25 @@ export function HistoryPanel({ doc, store, startWith, startFrame, onReveal, onNo
     }
   };
   const refresh = () => run('불러오는 중', async () => setVersions(await history.list()));
-  const compare = (id: string) =>
+  const compare = (id: string, target = to) =>
     run('비교하는 중', async () => {
       setPicked(id);
       setFrame(null);
+      setPixels(null);
       // "current" is the design on disk, so what is on screen is saved first.
       await store.flush();
-      setReport(await history.compare(id));
+      setReport(await history.compare(id, target));
     });
+  const sideOf = (version: string, id: string) => (version === 'current' ? Promise.resolve(store.get()) : history.frame(version, id).catch(() => null));
 
   useEffect(() => {
     void refresh().then(async () => {
       if (!startWith) return;
-      await compare(startWith);
-      if (startFrame) setFrame({ id: startFrame, before: (await history.frame(startWith, startFrame).catch(() => null)) ?? null });
+      await compare(startWith, startTo ?? 'current');
+      if (!startFrame) return;
+      const [before, after] = await Promise.all([sideOf(startWith, startFrame), sideOf(startTo ?? 'current', startFrame)]);
+      setFrame({ id: startFrame, before, after });
+      if (startDiff && before && after) await diffPixels(startFrame, before, after);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -86,11 +110,19 @@ export function HistoryPanel({ doc, store, startWith, startFrame, onReveal, onNo
     });
   const showFrame = (id: string) =>
     run('그리는 중', async () => {
-      const before = picked ? await history.frame(picked, id) : null;
-      setFrame({ id, before });
+      setPixels(null);
+      const [before, after] = picked ? await Promise.all([sideOf(picked, id), sideOf(to, id)]) : [null, null];
+      setFrame({ id, before, after });
+    });
+  const diffPixels = (id: string, before: DesignDoc, after: DesignDoc) =>
+    run('픽셀을 비교하는 중', async () => {
+      const [a, b] = [await renderFrame(before, id, 600), await renderFrame(after, id, 600)];
+      setPixels(await history.imageDiff(toBase64(a), toBase64(b)));
     });
 
   const current = versions?.find((v) => v.id === picked);
+  const target = to === 'current' ? null : versions?.find((v) => v.id === to);
+  const toLabel = target ? target.label : '지금';
   return (
     <div className="text-check history-panel" role="dialog" aria-label="기록">
       <header>
@@ -130,8 +162,28 @@ export function HistoryPanel({ doc, store, startWith, startFrame, onReveal, onNo
       {current && report && (
         <section className="check-preview history-compare" aria-label="비교">
           <h4>
-            {current.label} → 지금: {summaryLine(report)}
+            {current.label} → {toLabel}: {summaryLine(report)}
           </h4>
+          <label className="history-to">
+            <span>비교할 버전</span>
+            <select
+              value={to}
+              aria-label="비교할 버전"
+              onChange={(e) => {
+                setTo(e.target.value);
+                void compare(current.id, e.target.value);
+              }}
+            >
+              <option value="current">지금 디자인</option>
+              {versions
+                ?.filter((v) => v.id !== current.id)
+                .map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label} · {versionDate(v)}
+                  </option>
+                ))}
+            </select>
+          </label>
           <div className="check-actions">
             <button className="primary" disabled={Boolean(busy)} onClick={() => void restore(current)}>
               이 버전으로 되돌리기
@@ -156,10 +208,26 @@ export function HistoryPanel({ doc, store, startWith, startFrame, onReveal, onNo
                 {frame.before ? <FrameShot doc={frame.before} frameId={frame.id} width={150} /> : null}
               </figure>
               <figure>
-                <figcaption>지금</figcaption>
-                <FrameShot doc={doc} frameId={frame.id} width={150} />
+                <figcaption>{toLabel}</figcaption>
+                {frame.after ? <FrameShot doc={frame.after} frameId={frame.id} width={150} /> : null}
               </figure>
             </div>
+          )}
+          {frame?.before && frame.after && !pixels && (
+            <button className="wide-btn" disabled={Boolean(busy)} onClick={() => void diffPixels(frame.id, frame.before!, frame.after!)}>
+              픽셀 차이 보기
+            </button>
+          )}
+          {pixels && (
+            <figure className="pixel-diff" ref={pixelRef}>
+              <div className="pixel-diff-crop">
+                {/* The core's picture is before | after | difference with 16px gaps; the pictures above show the first two. */}
+                <img src={`data:image/png;base64,${pixels.png}`} alt="바뀐 픽셀(빨강)" style={diffCrop(pixels.summary)} />
+              </div>
+              <figcaption>
+                바뀐 픽셀(빨강) {pixels.summary.changedPixels.toLocaleString('ko-KR')}개 ({(pixels.summary.changedRatio * 100).toFixed(2)}%)
+              </figcaption>
+            </figure>
           )}
           {report.document?.map((d, i) => (
             <p key={i} className="text-check-hint">

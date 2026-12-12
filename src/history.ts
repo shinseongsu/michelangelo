@@ -48,7 +48,19 @@ export const history = {
   compare: (from: string, to = 'current', nodeId?: string) => invoke<CompareReport>('design_history_compare', { from, to, nodeId }),
   /** One frame of a version with the components and design values it needs, for its picture. */
   frame: (id: string, frame: string) => invoke<DesignDoc>('design_history_frame', { id, frame }),
+  /** Two pictures compared by the Rust core: before | after | changed pixels (red), and what changed. */
+  imageDiff: (before: string, after: string, threshold = 0.1) =>
+    invoke<{ png: string; summary: ImageDiffSummary }>('design_image_diff', new TextEncoder().encode(JSON.stringify({ before, after, threshold }))),
 };
+
+export interface ImageDiffSummary {
+  changedPixels: number;
+  totalPixels: number;
+  changedRatio: number;
+  changedBox: { x: number; y: number; width: number; height: number } | null;
+  sizeBefore: [number, number];
+  sizeAfter: [number, number];
+}
 
 export const versionDate = (v: Pick<Version, 'date'>) =>
   new Date(/^\d+$/.test(v.date) ? Number(v.date) : v.date).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });

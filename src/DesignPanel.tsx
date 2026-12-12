@@ -463,7 +463,7 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
                     <option key={w}>{w}</option>
                   ))}
                 </select>
-                <NumberField label="크기" value={Number(style.fontSize ?? 16)} min={1} onChange={(v) => setStyle('fontSize', v)} />
+                <NumberField label="크기" value={styleNumber(doc, style.fontSize, 16)} min={1} onChange={(v) => setStyle('fontSize', v)} />
               </div>
               <div className="row">
                 <NumberField label="행간" value={Number(style.lineHeight ?? 1.2)} min={0.5} step={0.05} onChange={(v) => setStyle('lineHeight', v)} />

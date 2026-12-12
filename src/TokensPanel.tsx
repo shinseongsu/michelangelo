@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { DesignDoc } from './doc';
 import { ColorField, NumberField, RemoveButton, Section } from './fields';
 import { ModesSection } from './ModesSection';
-import { moveToken, setModeValue } from './modes';
+import { moveToken, setModeValue, setOverride } from './modes';
+import { transport } from './transport';
 import {
   COLOR,
   collectionOf,
@@ -10,7 +11,9 @@ import {
   hasOwnValue,
   modeLabel,
   selectedModes,
+  shownExtensions,
   tokenIdFor,
+  tokensWithExtension,
   tokenRef,
   tokenVar,
   usesModes,
@@ -87,6 +90,48 @@ export function TokensSection({ doc, store }: { doc: DesignDoc; store: Store }) 
       merge,
     );
   const collectionFor = (t: Token) => collections.find((c) => c.id === collectionOf(t)) ?? collections[0];
+  const picked = shownExtensions(doc);
+  const extName = (id: string) => collections.find((c) => c.id === id)?.name ?? id;
+  const viewOf = (t: Token) => {
+    const ext = picked[collectionOf(t)];
+    return ext ? (tokensWithExtension(doc, ext).find((x) => x.id === t.id) ?? t) : t;
+  };
+  const overridesOf = (t: Token) => {
+    const ext = picked[collectionOf(t)];
+    return ext ? (doc.tokenCollections?.find((c) => c.id === ext)?.overrides?.[t.id] ?? null) : null;
+  };
+  const changeValue = (t: Token, mode: string | undefined, v: TokenValue | undefined) => {
+    const c = collectionFor(t);
+    const ext = picked[collectionOf(t)];
+    // While an extension shows, a value changed here is the extension's override; the token keeps its own.
+    if (ext) return store.commit(setOverride(store.get(), ext, t.id, mode ?? c.modes[0], v), { merge: t.kind === 'number' });
+    if (mode === undefined) return v !== undefined && edit(t.id, (x) => ({ ...x, value: v }), t.kind === 'number');
+    edit(t.id, (x) => setModeValue(x, c, mode, v), t.kind === 'number');
+  };
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [dtcgNote, setDtcgNote] = useState('');
+  const exportDtcg = async () => {
+    try {
+      const { text } = await transport.library<{ text: string }>(store.get(), 'dtcg_export');
+      const r = await transport.exportFile('tokens.tokens.json', new TextEncoder().encode(text), 'application/json');
+      setDtcgNote(r.path ? `DTCG로 내보냈어요: ${r.path}` : (r.error ?? ''));
+    } catch (e) {
+      setDtcgNote(String(e));
+    }
+  };
+  const importDtcg = async (file: File) => {
+    try {
+      const text = await file.text();
+      const r = await transport.library<{ doc: DesignDoc; summary: string; added: number; changed: number }>(store.get(), 'dtcg_import', { text });
+      if (!r.added && !r.changed) return setDtcgNote(r.summary.split('\n')[0]);
+      if (window.confirm(`${r.summary}\n\n가져올까요? ⌘Z로 되돌릴 수 있어요.`)) {
+        store.commit(r.doc);
+        setDtcgNote(r.summary.split('\n')[0]);
+      }
+    } catch (e) {
+      setDtcgNote(`가져오지 못했어요: ${String(e)}`);
+    }
+  };
   const add = (kind: TokenKind, collection?: string) => {
     const name = `${KIND_LABEL[kind].split(' ')[0]} ${tokens.filter((t) => t.kind === kind).length + 1}`;
     const id = tokenIdFor(
@@ -107,16 +152,31 @@ export function TokensSection({ doc, store }: { doc: DesignDoc; store: Store }) 
           defaultValue={t.name}
           onBlur={(e) => e.target.value !== t.name && edit(t.id, (x) => ({ ...x, name: e.target.value || x.name }))}
         />
-        <ValueField token={t} onChange={(v) => v !== undefined && edit(t.id, (x) => ({ ...x, value: v }), t.kind === 'number')} />
+        <ValueField token={viewOf(t)} onChange={(v) => changeValue(t, undefined, v)} />
         <RemoveButton label={`${t.name} 삭제`} onClick={() => setTokens(tokens.filter((x) => x.id !== t.id))} />
         {c.modes.slice(1).map(
           (m) =>
-            (hasOwnValue(t, m) || shown[c.id] === m) && (
+            (hasOwnValue(viewOf(t), m) || shown[c.id] === m) && (
               <div key={m} className="token-dark">
                 <span className="muted">{modeLabel(m)}</span>
-                <ValueField token={t} mode={m} onChange={(v) => edit(t.id, (x) => setModeValue(x, c, m, v), t.kind === 'number')} />
+                <ValueField token={viewOf(t)} mode={m} onChange={(v) => changeValue(t, m, v)} />
               </div>
             ),
+        )}
+        {overridesOf(t) && (
+          <div className="token-override">
+            <span className="check-chip named">{extName(picked[collectionOf(t)])}에서 덮어씀</span>
+            <button
+              className="link"
+              onClick={() => {
+                let next = store.get();
+                for (const m of Object.keys(overridesOf(t) ?? {})) next = setOverride(next, picked[collectionOf(t)], t.id, m, undefined);
+                store.commit(next);
+              }}
+            >
+              원래 값으로
+            </button>
+          </div>
         )}
         {grouped && (
           <select
@@ -132,11 +192,13 @@ export function TokensSection({ doc, store }: { doc: DesignDoc; store: Store }) 
               )
             }
           >
-            {collections.map((k) => (
-              <option key={k.id} value={k.id}>
-                {k.name}
-              </option>
-            ))}
+            {collections
+              .filter((k) => !k.extends)
+              .map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.name}
+                </option>
+              ))}
           </select>
         )}
       </div>
@@ -168,6 +230,26 @@ export function TokensSection({ doc, store }: { doc: DesignDoc; store: Store }) 
             </button>
           ))}
         </div>
+        <div className="row two">
+          <button className="wide-btn" disabled={!tokens.length} onClick={() => void exportDtcg()}>
+            DTCG 내보내기
+          </button>
+          <button className="wide-btn" onClick={() => fileInput.current?.click()}>
+            DTCG 가져오기
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept=".json,application/json"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (f) void importDtcg(f);
+            }}
+          />
+        </div>
+        {dtcgNote && <p className="muted token-hint">{dtcgNote}</p>}
       </Section>
     </>
   );

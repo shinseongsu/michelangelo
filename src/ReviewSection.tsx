@@ -21,6 +21,7 @@ export function ReviewSection({ frame, store }: { frame: DesignNode; store: Stor
         <>
           <p className={`review-line ${changed ? 'changed' : 'ready'}`}>
             {changed ? `검토 완료(${when(frame.readyAt)}) 뒤에 바뀌었어요` : `검토 완료 · ${when(frame.readyAt)}`}
+            {frame.readyBy && ` · ${frame.readyBy} 승인`}
           </p>
           <div className="row">
             {changed && (

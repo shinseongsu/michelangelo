@@ -348,6 +348,8 @@ export interface DesignNode {
   /** Top-level frames: the frame's hash when it was reviewed (see review.ts); a different hash now means it changed. */
   readyHash?: string;
   readyAt?: string;
+  /** Top-level frames: who approved it (from a review request). */
+  readyBy?: string;
   /** Main components: the code component it stands for (see the Rust core's `code` module). */
   code?: CodeConnection;
   /** Set only on the resolved view of an instance; never stored. */
@@ -385,6 +387,24 @@ export interface DesignDoc {
   tokenCollections?: TokenCollection[];
   /** The shown mode of each collection but color, by collection id. */
   modes?: Record<string, string>;
+  /** The extended collection shown for a collection (`{ color: "brand-b" }`). */
+  extended?: Record<string, string>;
+  /** Review requests and their decisions (see the Rust core's `review::requests`). */
+  reviews?: ReviewRequest[];
+}
+
+/** A review request: what to look at, who should, and every decision with who and when. */
+export interface ReviewRequest {
+  id: string;
+  title: string;
+  frames?: string[];
+  branch?: string;
+  requestedBy: string;
+  requestedAt: string;
+  reviewers: string[];
+  message?: string;
+  status: 'open' | 'approved' | 'changes' | 'closed';
+  history: { by: string; at: string; decision: 'approve' | 'changes' | 'requested' | 'closed'; comment?: string }[];
 }
 
 /** A canvas page: a separate board of top-level nodes. Not the same thing as a site page (a top-level frame). */

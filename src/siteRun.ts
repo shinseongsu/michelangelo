@@ -54,7 +54,8 @@ export async function checkSite(doc: DesignDoc, only?: string | null, progress?:
     idoc.head.appendChild(script);
     const axe = win.axe;
     if (!axe) throw new Error('axe-core를 불러오지 못했어요');
-    // axe-core's own Korean messages.
+    // axe-core's own Korean messages (failure summaries); rule names also go through axeKo.ts, which covers the
+    // rules ko.json lacks, so a result never shows English.
     axe.configure({ locale: korean });
     const report = emptyReport(axe.version);
     const all = Array.from(idoc.querySelectorAll<HTMLElement>('.page[id]'));
@@ -87,7 +88,7 @@ export async function checkSite(doc: DesignDoc, only?: string | null, progress?:
         const el = target ? idoc.querySelector(target) : null;
         return el?.closest('[data-id]')?.getAttribute('data-id') ?? null;
       };
-      addPage(report, { id: page.id, name: String(node?.name ?? names.get(page.id) ?? page.id) }, result, layerOf);
+      addPage(report, { id: page.id, name: String(node?.name ?? names.get(page.id) ?? page.id) }, result, layerOf, korean);
       page.remove();
     }
     return report;

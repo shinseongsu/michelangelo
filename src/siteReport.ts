@@ -1,3 +1,5 @@
+import { ruleHelp } from './axeKo';
+
 /**
  * 내보낸 사이트 점검 (check_site): the report shape and the pure parts of running axe-core on the
  * exported site. The run itself (siteRun.ts) needs a browser window; this file is what the tests pin.
@@ -63,11 +65,12 @@ export function addPage(
   page: { id: string; name: string },
   result: { violations: AxeResult[]; incomplete: AxeResult[] },
   layerOf: (target: string) => string | null,
+  locale?: { rules?: Record<string, { help?: string }> } | null,
 ) {
   for (const v of result.violations) {
     let rule = report.violations.find((r) => r.rule === v.id);
     if (!rule) {
-      rule = { rule: v.id, impact: v.impact ?? null, help: v.help, helpUrl: v.helpUrl, nodes: [] };
+      rule = { rule: v.id, impact: v.impact ?? null, help: ruleHelp(v.id, v.help, locale), helpUrl: v.helpUrl, nodes: [] };
       report.violations.push(rule);
     }
     for (const n of v.nodes) {
@@ -78,7 +81,7 @@ export function addPage(
   for (const i of result.incomplete) {
     const known = report.incomplete.find((r) => r.rule === i.id);
     if (known) known.count += i.nodes.length;
-    else report.incomplete.push({ rule: i.id, help: i.help, count: i.nodes.length });
+    else report.incomplete.push({ rule: i.id, help: ruleHelp(i.id, i.help, locale), count: i.nodes.length });
   }
   const count = (list: AxeResult[]) => list.reduce((n, r) => n + r.nodes.length, 0);
   report.pages.push({ id: page.id, name: page.name, violations: count(result.violations), incomplete: count(result.incomplete) });

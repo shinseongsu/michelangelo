@@ -1,8 +1,9 @@
-import { modeLabel } from './tokens';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CATEGORY_LABEL, KIND_LABEL, pageName, percent, RULE_LABEL, ruleCounts, showValue, summaryText, summaryTone } from './checks';
 import type { CheckFinding, CheckKind, CheckReport, CoverageByCategory, FixResult, LargeTextItem } from './checks';
 import type { DesignDoc } from './doc';
+import { scaleCollection } from './textCheck';
+import { modeLabel } from './tokens';
 import { turnRuleOff } from './layerLint';
 import { SiteCheck } from './SiteCheck';
 import { transport } from './transport';
@@ -157,7 +158,7 @@ export function RuleCheck({ doc, kind, currentPage, onReveal, onApply, onUndo, l
           ))}
           {kind === 'design' && report.coverage && <CoverageTable report={report} currentPage={currentPage} />}
           {kind === 'accessibility' && report.contrast && <ContrastSummary report={report} />}
-          {kind === 'accessibility' && largeText && <LargeText {...largeText} onReveal={onReveal} />}
+          {kind === 'accessibility' && largeText && <LargeText {...largeText} scale={scaleNote(doc)} onReveal={onReveal} />}
           {kind === 'accessibility' && <SiteCheck doc={doc} onReveal={onReveal} autoRun={startAction === 'site'} />}
           {ruleCounts(report).length > 1 && (
             <div className="check-chips" role="group" aria-label="규칙으로 거르기">
@@ -301,13 +302,19 @@ function ContrastSummary({ report }: { report: CheckReport }) {
   );
 }
 
-function LargeText({ items, onRun, onReveal }: { items: LargeTextItem[] | null; onRun: () => void; onReveal: Props['onReveal'] }) {
+/** How 문구 점검 enlarges text: the 글자 배율 collection's modes when the design has one. */
+function scaleNote(doc: DesignDoc): string | undefined {
+  const c = scaleCollection(doc);
+  return c && `${c.name} 모드(${c.modes.map((m) => `${modeLabel(m)} ×${c.fontScale?.[m] ?? 1}`).join(' · ')})로`;
+}
+
+function LargeText({ items, scale, onRun, onReveal }: { items: LargeTextItem[] | null; scale?: string; onRun: () => void; onReveal: Props['onReveal'] }) {
   return (
     <section className="check-large" aria-label="큰 글씨">
       <h4>큰 글씨에서 깨지는 문구 (문구 점검)</h4>
       {items === null ? (
         <p>
-          글씨를 150%·200%로 키워 캔버스에서 직접 재요.{' '}
+          {scale ?? '글씨를 150%·200%로'} 키워 캔버스에서 직접 재요.{' '}
           <button className="link" onClick={onRun}>
             문구 점검 실행
           </button>

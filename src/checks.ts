@@ -89,6 +89,8 @@ export const RULE_LABEL: Record<string, string> = {
   'touch-target': '누르는 영역 (권장)',
   'image-alt': '이미지 대체 텍스트',
   'pressable-name': '링크·버튼 이름',
+  'text-scale-fixed': '글자 배율에 안 커짐',
+  'large-text-clip': '큰 글씨에서 잘림(추정)',
   'button-states': '버튼 상태',
   dictionary: '바꿀 말',
   ending: '끝맺음',

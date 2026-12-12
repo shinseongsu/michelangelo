@@ -1,4 +1,6 @@
 import type { DesignDoc, DesignNode } from './doc';
+import { collectionsOf, modeLabel } from './tokens';
+import type { TokenCollection } from './tokens';
 
 /**
  * 문구 점검 (text lint). Like ESLint for copy: rules with off/warn/error severities, set for the whole
@@ -128,6 +130,19 @@ export function rulesFor(node: DesignNode | undefined, config: TextLintConfig): 
 export interface StressOptions {
   fontScale: number;
   lengthScale: number;
+  /** A mode of the 글자 배율 collection to render: its tokens show that mode, and font sizes written in px grow by its scale. */
+  textMode?: string;
+}
+
+/** The document's 글자 배율 collection (one with `fontScale`), when it has one. */
+export function scaleCollection(doc: Pick<DesignDoc, 'tokenCollections' | 'tokens' | 'theme' | 'modes' | 'extended'>): TokenCollection | undefined {
+  return collectionsOf(doc).find((c) => c.fontScale && !c.extends);
+}
+
+/** The stress of rendering a 글자 배율 mode: px font sizes grow by its scale over the first mode's. */
+export function modeStress(c: TokenCollection, mode: string, lengthScale = 1): StressOptions {
+  const base = c.fontScale?.[c.modes[0]] ?? 1;
+  return { fontScale: Math.round(((c.fontScale?.[mode] ?? 1) / base) * 100) / 100, lengthScale, textMode: mode };
 }
 
 const DEFAULT_FONT_SIZE = 16;
@@ -150,7 +165,9 @@ export function lengthen(text: string, scale: number): string {
  * A copy of the design with fonts and copy stressed. It walks every object rather than only layers, so
  * instance, variant, and breakpoint overrides get the same treatment as the layers they change.
  */
-export function stressDoc(doc: DesignDoc, { fontScale, lengthScale }: StressOptions): DesignDoc {
+export function stressDoc(doc: DesignDoc, { fontScale, lengthScale, textMode }: StressOptions): DesignDoc {
+  const c = textMode ? scaleCollection(doc) : undefined;
+  if (c && textMode) doc = { ...doc, modes: { ...doc.modes, [c.id]: textMode } };
   if (fontScale === 1 && lengthScale === 1) return doc;
   const walk = (value: unknown, key?: string): unknown => {
     if (Array.isArray(value)) return value.map((v) => walk(v));
@@ -280,7 +297,7 @@ export function lintTexts(measurements: TextMeasurement[], stress: StressOptions
       const { severity } = rules[rule];
       if (severity === 'off' || (RULES[rule].baseOnly && !base)) return;
       problems.push({
-        key: `${m.context ?? ''}/${m.id}/${rule}/${stress.fontScale}/${stress.lengthScale}`,
+        key: `${m.context ?? ''}/${m.id}/${rule}/${stress.textMode ?? ''}${stress.fontScale}/${stress.lengthScale}`,
         id: m.id,
         context: m.context,
         rule,
@@ -306,5 +323,7 @@ export function lintTexts(measurements: TextMeasurement[], stress: StressOptions
   return problems;
 }
 
-export const describeStress = ({ fontScale, lengthScale }: StressOptions) =>
-  [fontScale !== 1 && `글씨 ${Math.round(fontScale * 100)}%`, lengthScale !== 1 && `문구 ${lengthScale}배`].filter(Boolean).join(' · ') || '원래 디자인';
+export const describeStress = ({ fontScale, lengthScale, textMode }: StressOptions) =>
+  [textMode ? `${modeLabel(textMode)} 모드` : fontScale !== 1 && `글씨 ${Math.round(fontScale * 100)}%`, lengthScale !== 1 && `문구 ${lengthScale}배`]
+    .filter(Boolean)
+    .join(' · ') || '원래 디자인';

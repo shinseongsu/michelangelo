@@ -22,6 +22,11 @@ export interface Token {
   collection?: string;
   /** Values in other modes, by mode name. */
   values?: Record<string, TokenValue>;
+  /** `""` for a unitless number (a line height); number tokens are px otherwise. */
+  unit?: '' | 'px';
+  /** Kept from a DTCG file. */
+  description?: string;
+  extensions?: Record<string, unknown>;
 }
 
 /** A mode of the color collection; `light` and `dark` unless the document lists more. */
@@ -34,19 +39,123 @@ export interface TokenCollection {
   modes: string[];
   /** Mode → media query that turns it on in the exported site. */
   media?: Record<string, string>;
+  /** The collection this one extends: it has that collection's modes and tokens and only overrides values. */
+  extends?: string;
+  /** For an extension: token id → mode → value. */
+  overrides?: Record<string, Record<string, TokenValue>>;
+  /** A viewport-width collection: mode → smallest width (px) it applies from. */
+  viewport?: Record<string, number>;
+  /** A 글자 배율 collection: mode → how much larger text is (1, 1.3). */
+  fontScale?: Record<string, number>;
 }
 
 /** The collection of tokens without `collection`; its shown mode is `theme`. */
 export const COLOR = 'color';
 const IMPLICIT_COLOR: TokenCollection = { id: COLOR, name: '색', modes: ['light', 'dark'], media: { dark: '(prefers-color-scheme: dark)' } };
 
-type ModeDoc = Pick<DesignDoc, 'tokens' | 'theme' | 'tokenCollections' | 'modes'>;
+type ModeDoc = Pick<DesignDoc, 'tokens' | 'theme' | 'tokenCollections' | 'modes' | 'extended'>;
 
-/** The collections: `color` first (implicit when not listed), then the listed ones. Same as the Rust core's `modes::collections`. */
-export function collectionsOf(doc: ModeDoc): TokenCollection[] {
-  const listed = (doc.tokenCollections ?? []).filter((c) => c && typeof c.id === 'string' && Array.isArray(c.modes) && c.modes.length > 0);
-  return listed.some((c) => c.id === COLOR) ? listed : [IMPLICIT_COLOR, ...listed];
+/** The collection an extension finally extends (itself when it extends nothing). */
+export function rootOf(all: TokenCollection[], id: string): string {
+  const seen = new Set<string>();
+  let at = all.find((c) => c.id === id);
+  while (at?.extends && !seen.has(at.id)) {
+    seen.add(at.id);
+    const parent = all.find((c) => c.id === at!.extends);
+    if (!parent) break;
+    at = parent;
+  }
+  return at?.id ?? id;
 }
+
+/**
+ * The collections: `color` first (implicit when not listed), then the listed ones; an extension gets its root's modes.
+ * Same as the Rust core's `modes::collections`.
+ */
+export function collectionsOf(doc: ModeDoc): TokenCollection[] {
+  const raw = (doc.tokenCollections ?? []).filter((c) => c && typeof c.id === 'string' && ((Array.isArray(c.modes) && c.modes.length > 0) || c.extends));
+  const all = raw.some((c) => c.id === COLOR) ? raw : [IMPLICIT_COLOR, ...raw];
+  return all
+    .map((c) => {
+      if (!c.extends) return c;
+      const root = all.find((x) => x.id === rootOf(all, c.id));
+      return root && !root.extends ? { ...c, modes: root.modes, media: root.media } : { ...c, modes: [] };
+    })
+    .filter((c) => c.modes.length > 0);
+}
+
+/** The extensions shown for their root collections (`extended`), when they are real extensions of it. */
+export function shownExtensions(doc: ModeDoc): Record<string, string> {
+  const all = collectionsOf(doc);
+  return Object.fromEntries(
+    Object.entries(doc.extended ?? {}).filter(([root, ext]) => all.some((c) => c.id === ext && c.extends) && rootOf(all, ext) === root),
+  );
+}
+
+/** The tokens with an extension's overrides written in (its whole chain, nearest last). */
+export function tokensWithExtension(doc: ModeDoc, ext: string): Token[] {
+  const all = collectionsOf(doc);
+  const chain: TokenCollection[] = [];
+  for (let at = all.find((c) => c.id === ext); at?.extends && !chain.includes(at); at = all.find((c) => c.id === at!.extends)) chain.unshift(at);
+  const root = all.find((c) => c.id === rootOf(all, ext));
+  if (!root) return doc.tokens ?? [];
+  return (doc.tokens ?? []).map((t) => {
+    if (collectionOf(t) !== root.id) return t;
+    let next = t;
+    for (const c of chain) {
+      for (const [mode, v] of Object.entries(c.overrides?.[t.id] ?? {})) {
+        if (root.modes.includes(mode) && v !== '' && v !== null && v !== undefined) next = putModeValue(next, root, mode, v);
+      }
+    }
+    return next;
+  });
+}
+
+/** The document as it shows: the picked extensions' overrides written into its tokens (`modes::applied`). */
+export function appliedTokens(doc: ModeDoc): Token[] {
+  let tokens = doc.tokens ?? [];
+  for (const ext of Object.values(shownExtensions(doc))) tokens = tokensWithExtension({ ...doc, tokens }, ext);
+  return tokens;
+}
+
+/** One mode's value written the way the format keeps it (first mode in `value`, color's dark in `dark`, others in `values`). */
+export function putModeValue(t: Token, c: TokenCollection, mode: string, v: TokenValue | undefined): Token {
+  if (mode === c.modes[0]) return v === undefined ? t : { ...t, value: v };
+  const next: Token = { ...t };
+  if (c.id === COLOR && mode === 'dark' && t.values?.dark === undefined) {
+    if (v === undefined) delete next.dark;
+    else next.dark = v;
+    return next;
+  }
+  const values = { ...t.values };
+  if (v === undefined) delete values[mode];
+  else values[mode] = v;
+  if (Object.keys(values).length) next.values = values;
+  else delete next.values;
+  return next;
+}
+
+/** The mode of a viewport-width collection a width shows: the largest start at or below it. */
+export function modeForWidth(c: TokenCollection, width: number): string | undefined {
+  const sorted = Object.entries(c.viewport ?? {}).sort((a, b) => a[1] - b[1]);
+  return ([...sorted].reverse().find(([, w]) => w <= width) ?? sorted[0])?.[0];
+}
+
+/** CSS variables a frame of `width` px sets for viewport-width collections (empty when there are none). */
+export function viewportVariables(doc: ModeDoc, width: number): Record<string, string> {
+  const vp = collectionsOf(doc).filter((c) => c.viewport && Object.keys(c.viewport).length);
+  if (!vp.length) return {};
+  const chosen = selectedModes(doc);
+  for (const c of vp) chosen[c.id] = modeForWidth(c, width) ?? chosen[c.id];
+  const vars: Record<string, string> = {};
+  for (const t of appliedTokens(doc)) {
+    if (vp.some((c) => c.id === collectionOf(t))) vars[`--token-${cssName(t.id)}`] = cssValue(`${valueWith(t, chosen)}${unitOf(t)}`);
+  }
+  return vars;
+}
+
+/** The CSS unit of a token's values: px for numbers unless `unit` is "". */
+export const unitOf = (t: Token) => (t.kind === 'number' && t.unit !== '' ? 'px' : '');
 
 export const usesModes = (doc: ModeDoc) => (doc.tokenCollections ?? []).length > 0;
 export const collectionOf = (t: Token) => t.collection || COLOR;
@@ -80,11 +189,11 @@ export const modeLabel = (mode: string) => ({ light: '라이트', dark: '다크'
 const cssName = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '-');
 const cssValue = (s: string) => s.replace(/[;{}<>]/g, '');
 
-/** `--token-<id>` CSS variables for the document's shown modes; number tokens are px. */
+/** `--token-<id>` CSS variables for the document's shown modes and extensions; number tokens are px. */
 export function tokenVariables(doc: ModeDoc): Record<string, string> {
   const chosen = selectedModes(doc);
   const vars: Record<string, string> = {};
-  for (const t of doc.tokens ?? []) vars[`--token-${cssName(t.id)}`] = cssValue(`${valueWith(t, chosen)}${t.kind === 'number' ? 'px' : ''}`);
+  for (const t of appliedTokens(doc)) vars[`--token-${cssName(t.id)}`] = cssValue(`${valueWith(t, chosen)}${unitOf(t)}`);
   return vars;
 }
 
@@ -99,7 +208,7 @@ export function tokenRef(value: unknown): string | undefined {
 /** A style number, following a number token binding; `fallback` when it is neither. */
 export function styleNumber(doc: ModeDoc, value: unknown, fallback: number): number {
   const id = tokenRef(value);
-  const token = id ? doc.tokens?.find((t) => t.id === id) : undefined;
+  const token = id ? appliedTokens(doc).find((t) => t.id === id) : undefined;
   const raw = token ? valueWith(token, selectedModes(doc)) : value;
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? parseFloat(raw) : NaN;
   return Number.isFinite(n) ? n : fallback;
@@ -108,7 +217,7 @@ export function styleNumber(doc: ModeDoc, value: unknown, fallback: number): num
 /** The color a style value shows, following a color token binding. */
 export function styleColor(doc: ModeDoc, value: unknown): string {
   const id = tokenRef(value);
-  const token = id ? doc.tokens?.find((t) => t.id === id) : undefined;
+  const token = id ? appliedTokens(doc).find((t) => t.id === id) : undefined;
   return String(token ? valueWith(token, selectedModes(doc)) : (value ?? ''));
 }
 

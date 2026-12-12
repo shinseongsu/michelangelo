@@ -24,7 +24,7 @@ import {
   pageRight,
   resolveView,
 } from './resolve';
-import { stressDoc } from './textCheck';
+import { modeStress, scaleCollection, stressDoc } from './textCheck';
 import type { RuleId, StressOptions, TextLintConfig } from './textCheck';
 import { CheckPanel } from './CheckPanel';
 import type { CheckTab } from './CheckPanel';
@@ -40,6 +40,7 @@ import { transport } from './transport';
 import { useDesignDoc } from './useDesignDoc';
 import { useNoteAlerts, useSiteCheckRequests, useSpecRefresh } from './useAppWatch';
 import { tokenVariables } from './tokens';
+import { BranchPanel } from './BranchPanel';
 import { reviewStates } from './review';
 import { isDesktop, workspace } from './workspace';
 import { captureFrame, coverFrame } from './cover';
@@ -92,8 +93,9 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   const [checkTab, setCheckTab] = useState<CheckTab>('text');
   const [checkAction, setCheckAction] = useState<'reveal' | 'preview' | 'site' | undefined>();
   // 메모 and 디자인 시스템 panels share the place of the 점검 panel; one is open at a time.
-  const [side, setSide] = useState<'notes' | 'system' | 'history' | null>(null);
-  const [historyStart, setHistoryStart] = useState<{ version?: string; frame?: string }>({});
+  const [side, setSide] = useState<'notes' | 'system' | 'history' | 'branches' | null>(null);
+  const [branchMerge, setBranchMerge] = useState<string | undefined>();
+  const [historyStart, setHistoryStart] = useState<{ version?: string; frame?: string; to?: string; diff?: boolean }>({});
   const [systemTab, setSystemTab] = useState<SystemTab>('tokens');
   const [systemStart, setSystemStart] = useState<string | undefined>();
   const [noteFocus, setNoteFocus] = useState<string | null>(null);
@@ -143,18 +145,6 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     setPickedSet(null);
     fitted.current = false;
   });
-
-  // Design values are CSS variables on the page root, so the canvas, thumbnails, and captures all resolve them.
-  const tokens = doc?.tokens;
-  const theme = doc?.theme;
-  const tokenCollections = doc?.tokenCollections;
-  const modes = doc?.modes;
-  useEffect(() => {
-    const vars = tokenVariables({ tokens, theme, tokenCollections, modes });
-    const root = document.documentElement.style;
-    for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
-    return () => Object.keys(vars).forEach((k) => root.removeProperty(k));
-  }, [tokens, theme, tokenCollections, modes]);
 
   // A layer added to the canvas while another page is open belongs to that page.
   const knownTop = useRef<Set<string> | null>(null);
@@ -446,7 +436,9 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
       if (!['text', 'design', 'accessibility', 'writing'].includes(tab)) return;
       setCheckTab(tab as CheckTab);
       setCheckAction(action === 'reveal' || action === 'preview' || action === 'site' ? action : undefined);
-      setTextCheck({ fontScale: 1, lengthScale: 1 });
+      // `text:mode=large` opens 문구 점검 rendering that mode of the 글자 배율 collection.
+      const scale = action?.startsWith('mode=') ? scaleCollection(doc) : undefined;
+      setTextCheck(scale ? modeStress(scale, action!.slice(5)) : { fontScale: 1, lengthScale: 1 });
     });
   }, [doc]);
   // MICHELANGELO_OPEN (or ?open= in the browser) opens the 메모 or 디자인 시스템 panel once, for scripted screenshots:
@@ -458,7 +450,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     openStarted.current = true;
     const asked = isDesktop() ? invoke<string | null>('open_on_start').catch(() => null) : Promise.resolve(new URLSearchParams(location.search).get('open'));
     void asked.then((value) => {
-      const [panel, a, b] = (value ?? '').split(':');
+      const [panel, a, b, c, d] = (value ?? '').split(':');
       if (panel === 'notes') {
         setSide('notes');
         const note = notesOf(store.get()).find((n) => n.id === a);
@@ -466,8 +458,12 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
       } else if (panel === 'layer' && a) {
         reveal({ nodeId: a, zoom: Number(b) || undefined });
       } else if (panel === 'history') {
-        setHistoryStart({ version: a || undefined, frame: b || undefined });
+        setHistoryStart({ version: a || undefined, frame: b || undefined, to: c || undefined, diff: d === 'diff' });
         setSide('history');
+      } else if (panel === 'branches') {
+        if (a) setSelection([a]);
+        setBranchMerge(b || undefined);
+        setSide('branches');
       } else if (panel === 'code' && a) {
         reveal({ nodeId: a, zoom: Number(b) || undefined });
         window.setTimeout(() => window.dispatchEvent(new CustomEvent('michelangelo:code', { detail: a })), 600);
@@ -522,6 +518,21 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     [doc, store, currentPage, switchPage, selectedTop],
   );
   const canvasDoc = useMemo(() => (doc && textCheck ? stressDoc(doc, textCheck) : doc), [doc, textCheck]);
+
+  // Design values are CSS variables on the page root, so the canvas, thumbnails, and captures all resolve them. While
+  // 문구 점검 renders a 글자 배율 mode, they are that mode's values.
+  const tokens = canvasDoc?.tokens;
+  const theme = canvasDoc?.theme;
+  const tokenCollections = canvasDoc?.tokenCollections;
+  const modes = canvasDoc?.modes;
+  const extended = canvasDoc?.extended;
+  useEffect(() => {
+    const vars = tokenVariables({ tokens, theme, tokenCollections, modes, extended });
+    const root = document.documentElement.style;
+    for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
+    return () => Object.keys(vars).forEach((k) => root.removeProperty(k));
+  }, [tokens, theme, tokenCollections, modes, extended]);
+
   // Reviewed frames hash their content; that waits for a quiet moment so it never slows an edit down.
   const reviewDoc = useDeferredValue(doc);
   const review = useMemo(() => (reviewDoc?.nodes.some((n) => n.status === 'ready') ? reviewStates(reviewDoc) : undefined), [reviewDoc]);
@@ -595,6 +606,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   });
 
   const openNotes = doc ? notesOf(doc).filter((n) => !n.resolved).length : 0;
+  const openReviews = (doc?.reviews ?? []).filter((r) => r.status === 'open' || r.status === 'changes').length;
   const newNotes = useNoteAlerts(doc, store, side === 'notes', setNotice);
   useSiteCheckRequests(store, setNotice);
   useSpecRefresh(doc, store, setNotice);
@@ -678,6 +690,21 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
             >
               <Icon name="history" size={14} />
               기록
+            </button>
+          )}
+          {historyAvailable() && (
+            <button
+              className={`ghost ${side === 'branches' ? 'on' : ''}`}
+              aria-pressed={side === 'branches'}
+              title="브랜치와 검토 요청: 메인을 두고 시안을 따로 고치고, 승인을 받아 합쳐요"
+              onClick={() => {
+                setTextCheck(null);
+                setSide(side === 'branches' ? null : 'branches');
+              }}
+            >
+              <Icon name="branch" size={14} />
+              브랜치
+              {openReviews > 0 && <span className="count-badge">{openReviews}</span>}
             </button>
           )}
           <button
@@ -830,12 +857,24 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
               onClose={() => setSide(null)}
             />
           )}
+          {doc && !textCheck && side === 'branches' && (
+            <BranchPanel
+              doc={doc}
+              store={store}
+              selectedFrame={selection.length === 1 && doc.nodes.some((n) => n.id === selection[0] && n.type === 'frame') ? selection[0] : null}
+              startMerge={branchMerge}
+              onNotice={setNotice}
+              onClose={() => setSide(null)}
+            />
+          )}
           {doc && !textCheck && side === 'history' && (
             <HistoryPanel
               doc={doc}
               store={store}
               startWith={historyStart.version}
               startFrame={historyStart.frame}
+              startTo={historyStart.to}
+              startDiff={historyStart.diff}
               onReveal={reveal}
               onNotice={setNotice}
               onClose={() => setSide(null)}

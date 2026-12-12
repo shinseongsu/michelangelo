@@ -2,8 +2,18 @@ import { useState } from 'react';
 import type { DesignDoc } from './doc';
 import { Section } from './fields';
 import { Icon } from './Icons';
-import { freeModeName, PRESETS, putCollection, removeCollection, selectMode } from './modes';
-import { COLOR, collectionOf, collectionsOf, modeLabel, selectedModes } from './tokens';
+import {
+  addExtension,
+  freeModeName,
+  pickExtension,
+  PRESETS,
+  putCollection,
+  removeCollection,
+  removeExtension,
+  selectMode,
+  viewportFromBreakpoints,
+} from './modes';
+import { COLOR, collectionOf, collectionsOf, modeLabel, rootOf, selectedModes, shownExtensions } from './tokens';
 import type { TokenCollection } from './tokens';
 import type { Store } from './useDesignDoc';
 
@@ -12,8 +22,23 @@ import type { Store } from './useDesignDoc';
  * a mode to a collection, and adding a collection (text size, motion, brand, or one of your own).
  */
 export function ModesSection({ doc, store }: { doc: DesignDoc; store: Store }) {
-  const collections = collectionsOf(doc);
+  const all = collectionsOf(doc);
+  const collections = all.filter((c) => !c.extends);
   const shown = selectedModes(doc);
+  const picked = shownExtensions(doc);
+  const [extending, setExtending] = useState<string | null>(null);
+  const extensionsOf = (c: TokenCollection) => all.filter((x) => x.extends && rootOf(all, x.id) === c.id);
+  const addExt = (c: TokenCollection) => {
+    if (draft.trim()) commit(addExtension(store.get(), c.id, draft));
+    setExtending(null);
+    setDraft('');
+  };
+  const fitViewport = (c: TokenCollection) => {
+    const v = viewportFromBreakpoints(store.get(), c);
+    if (typeof v === 'string') return window.alert(v);
+    commit(putCollection(store.get(), { ...c, viewport: v }));
+  };
+  const widthOf = (c: TokenCollection, m: string) => (c.viewport?.[m] !== undefined ? ` ${c.viewport[m]}+` : '');
   const [adding, setAdding] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const commit = (next: DesignDoc) => store.commit(next);
@@ -55,7 +80,15 @@ export function ModesSection({ doc, store }: { doc: DesignDoc; store: Store }) {
                 {modeLabel(shown[c.id])} 빼기
               </button>
             )}
-            {c.id !== COLOR && used(c) === 0 && (
+            <button
+              className="icon-btn"
+              aria-label={`${c.name} 확장 만들기`}
+              title="확장 만들기 (값 일부만 덮어쓰는 브랜드·테마)"
+              onClick={() => setExtending(extending === c.id ? null : c.id)}
+            >
+              <Icon name="instance" size={12} />
+            </button>
+            {c.id !== COLOR && used(c) === 0 && !extensionsOf(c).length && (
               <button className="icon-btn" aria-label={`${c.name} 컬렉션 삭제`} title="컬렉션 삭제" onClick={() => commit(removeCollection(store.get(), c.id))}>
                 <Icon name="minus" size={12} />
               </button>
@@ -71,9 +104,58 @@ export function ModesSection({ doc, store }: { doc: DesignDoc; store: Store }) {
                 onClick={() => commit(selectMode(store.get(), c.id, m))}
               >
                 {modeLabel(m)}
+                {widthOf(c, m)}
               </button>
             ))}
           </div>
+          {c.viewport && (
+            <p className="muted token-hint mode-note">
+              화면 너비에 따라 저절로 바뀌어요. 캔버스의 프레임·브레이크포인트도 자기 너비의 모드로 보여요.{' '}
+              <button className="link" onClick={() => fitViewport(c)}>
+                브레이크포인트에 맞추기
+              </button>
+            </p>
+          )}
+          {c.fontScale && (
+            <p className="muted token-hint mode-note">
+              글자 배율 {c.modes.map((m) => `${modeLabel(m)} ×${c.fontScale?.[m] ?? 1}`).join(' · ')} — 문구 점검이 모드마다 그려 봐요.
+            </p>
+          )}
+          {extensionsOf(c).length > 0 && <span className="muted mode-ext-label">확장</span>}
+          {extensionsOf(c).length > 0 && (
+            <div className="segmented wide mode-ext" aria-label={`${c.name} 확장`}>
+              <button className={!picked[c.id] ? 'active' : ''} aria-pressed={!picked[c.id]} onClick={() => commit(pickExtension(store.get(), c.id, null))}>
+                기본
+              </button>
+              {extensionsOf(c).map((x) => (
+                <button
+                  key={x.id}
+                  className={picked[c.id] === x.id ? 'active' : ''}
+                  aria-pressed={picked[c.id] === x.id}
+                  title={`${x.name}: 토큰 ${Object.keys(x.overrides ?? {}).length}개를 덮어써요`}
+                  onClick={() => commit(pickExtension(store.get(), c.id, x.id))}
+                  onDoubleClick={() => window.confirm(`${x.name} 확장을 지울까요? 덮어쓴 값도 함께 지워져요.`) && commit(removeExtension(store.get(), x.id))}
+                >
+                  {x.name}
+                </button>
+              ))}
+            </div>
+          )}
+          {extending === c.id && (
+            <input
+              autoFocus
+              className="text-input"
+              aria-label={`${c.name} 확장 이름`}
+              placeholder="확장 이름 (예: 브랜드 B)"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={() => addExt(c)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') addExt(c);
+                if (e.key === 'Escape') setExtending(null);
+              }}
+            />
+          )}
           {adding === c.id && (
             <input
               autoFocus
@@ -100,7 +182,7 @@ export function ModesSection({ doc, store }: { doc: DesignDoc; store: Store }) {
         ))}
         <option value="custom">직접 만들기</option>
       </select>
-      <p className="muted token-hint">모드를 누르면 캔버스와 미리보기가 그 값으로 바뀌어요. 접근성 점검은 모든 색 모드를 함께 봐요.</p>
+      <p className="muted token-hint">모드를 누르면 캔버스와 미리보기가 그 값으로 바뀌어요. 접근성 점검은 모든 색 모드와 확장을 함께 봐요.</p>
     </Section>
   );
 }

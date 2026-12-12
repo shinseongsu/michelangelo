@@ -5,7 +5,8 @@ import type { DesignDoc } from './doc';
 import { findNode, findPath } from './doc';
 import { Icon } from './Icons';
 import { isComposite, resolveView } from './resolve';
-import { describeStress, displayName, lintTexts, measureTexts, readLintConfig, RULE_IDS, RULES, rulesFor } from './textCheck';
+import { describeStress, displayName, lintTexts, measureTexts, modeStress, readLintConfig, RULE_IDS, RULES, rulesFor, scaleCollection } from './textCheck';
+import { modeLabel } from './tokens';
 import type { RuleId, RuleSetting, Severity, StressOptions, TextLintConfig, TextProblem } from './textCheck';
 import './textCheck.css';
 
@@ -63,6 +64,7 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
   const runningRef = useRef(false);
   const view = useMemo(() => resolveView(doc, null), [doc]);
   const { config, errors: configErrors } = useMemo(() => readLintConfig(doc), [doc]);
+  const scale = useMemo(() => scaleCollection(doc), [doc]);
 
   useEffect(() => setStage(document.querySelector<HTMLElement>('.stage')), []);
 
@@ -104,7 +106,10 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
     runningRef.current = true;
     const before = stress;
     const found: TextProblem[] = [];
-    const combos = config.fontScales.flatMap((fontScale) => config.lengthScales.map((lengthScale) => ({ fontScale, lengthScale })));
+    // With a 글자 배율 collection the check renders each of its modes (its tokens and scale) instead of plain percentages.
+    const combos = scale
+      ? scale.modes.flatMap((m) => config.lengthScales.map((lengthScale) => modeStress(scale, m, lengthScale)))
+      : config.fontScales.flatMap((fontScale) => config.lengthScales.map((lengthScale) => ({ fontScale, lengthScale })));
     for (const [i, combo] of combos.entries()) {
       setRunning(`${i + 1}/${combos.length} · ${describeStress(combo)}`);
       setStress(combo);
@@ -162,24 +167,44 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
     <>
       <div className="text-check-actions">
         <button className="primary" disabled={Boolean(running)} onClick={() => void runAll()}>
-          {running ? `점검 중 ${running}` : `전체 점검 (${config.fontScales.length * config.lengthScales.length}개 조건)`}
+          {running ? `점검 중 ${running}` : `전체 점검 (${(scale ? scale.modes.length : config.fontScales.length) * config.lengthScales.length}개 조건)`}
         </button>
       </div>
       <div className="text-check-row">
         <span>화면에서 보기</span>
-        <div className="segmented" role="group" aria-label="글씨 크기">
-          {FONT_SCALES.map((v) => (
-            <button
-              key={v}
-              className={stress.fontScale === v ? 'active' : ''}
-              aria-pressed={stress.fontScale === v}
-              disabled={Boolean(running)}
-              onClick={() => setStress({ ...stress, fontScale: v })}
-            >
-              {v * 100}%
-            </button>
-          ))}
-        </div>
+        {scale ? (
+          <div className="segmented" role="group" aria-label={`${scale.name} 모드`}>
+            {scale.modes.map((m) => {
+              const on = (stress.textMode ?? scale.modes[0]) === m;
+              return (
+                <button
+                  key={m}
+                  className={on ? 'active' : ''}
+                  aria-pressed={on}
+                  disabled={Boolean(running)}
+                  title={`${scale.name} ${modeLabel(m)} 모드: 토큰은 그 모드 값, px로 쓴 글자는 ×${scale.fontScale?.[m] ?? 1}`}
+                  onClick={() => setStress(modeStress(scale, m, stress.lengthScale))}
+                >
+                  {modeLabel(m)}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="segmented" role="group" aria-label="글씨 크기">
+            {FONT_SCALES.map((v) => (
+              <button
+                key={v}
+                className={stress.fontScale === v ? 'active' : ''}
+                aria-pressed={stress.fontScale === v}
+                disabled={Boolean(running)}
+                onClick={() => setStress({ ...stress, fontScale: v })}
+              >
+                {v * 100}%
+              </button>
+            ))}
+          </div>
+        )}
         <div className="segmented" role="group" aria-label="문구 길이">
           {LENGTH_SCALES.map((v) => (
             <button

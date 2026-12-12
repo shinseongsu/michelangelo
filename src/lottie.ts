@@ -688,8 +688,9 @@ export function motionLength(node: DesignNode): number {
 }
 
 /** Converts the frame `node` (a resolved view node shown on the canvas) to Lottie JSON. */
-export async function frameToLottie(node: DesignNode, options: LottieOptions): Promise<LottieResult> {
-  const el = nodeElement(document, node.id, null);
+export async function frameToLottie(node: DesignNode, options: LottieOptions, drawn?: HTMLElement): Promise<LottieResult> {
+  // `drawn` is a copy of the frame drawn off the canvas (another version's frame, for its picture).
+  const el = drawn ?? nodeElement(document, node.id, null);
   if (!el) throw new Error('캔버스에서 이 프레임을 찾지 못했습니다. 프레임이 있는 페이지를 열어 주세요.');
   const fps = Math.max(1, Math.min(120, Math.round(options.fps)));
   const autoDuration = motionLength(node);
