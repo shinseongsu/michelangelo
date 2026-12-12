@@ -3,7 +3,7 @@ import './system.css';
 import type { DesignDoc } from './doc';
 import { findNode } from './doc';
 import { Icon } from './Icons';
-import { addNote, deleteNote, layerPages, notePage, notesOf, reopenNote, resolveNote, when } from './notes';
+import { addNote, contextLabel, deleteNote, layerPages, notePage, notesOf, reopenNote, replyNote, resolveNote, when } from './notes';
 import type { Note } from './notes';
 
 const AUTHOR_KEY = 'michelangelo.noteAuthor';
@@ -23,6 +23,8 @@ interface Props {
   doc: DesignDoc;
   /** The one selected layer, if any; a new note goes on it. */
   selectedId: string | null;
+  /** The breakpoint or variant being edited; a note on a layer is about the layer there. */
+  context: string | null;
   currentPage: string;
   /** Canvas point in the middle of the screen, for a note on an empty spot. */
   center: () => { x: number; y: number };
@@ -32,12 +34,12 @@ interface Props {
   onClose: () => void;
 }
 
-/** 메모 panel: review notes people leave and agents close (MCP get_notes, resolve_note). */
-export function NotesPanel({ doc, selectedId, currentPage, center, focusId, onCommit, onReveal, onClose }: Props) {
+/** 메모 panel: review notes people leave, answer, and agents close (MCP get_notes, reply_note, resolve_note). */
+export function NotesPanel({ doc, selectedId, context, currentPage, center, focusId, onCommit, onReveal, onClose }: Props) {
   const [tab, setTab] = useState<'open' | 'resolved'>('open');
   const [draft, setDraft] = useState('');
   const [author, setAuthor] = useState(savedAuthor);
-  const [closing, setClosing] = useState<{ id: string; reply: string } | null>(null);
+  const [closing, setClosing] = useState<{ id: string; reply: string; close: boolean } | null>(null);
   const notes = notesOf(doc);
   const tops = useMemo(() => layerPages(doc), [doc]);
   const open = notes.filter((n) => !n.resolved);
@@ -58,7 +60,7 @@ export function NotesPanel({ doc, selectedId, currentPage, center, focusId, onCo
     if (!draft.trim()) return;
     const spot = center();
     const { doc: next } = selectedId
-      ? addNote(doc, { layer: selectedId, text: draft, author })
+      ? addNote(doc, { layer: selectedId, text: draft, author, context })
       : addNote(doc, { layer: '', text: draft, author, page: currentPage, ...spot });
     onCommit(next);
     setDraft('');
@@ -82,7 +84,11 @@ export function NotesPanel({ doc, selectedId, currentPage, center, focusId, onCo
       <div className="note-compose">
         <textarea
           rows={2}
-          placeholder={target ? `'${target.name ?? target.id}'에 남길 메모` : '캔버스 가운데에 남길 메모'}
+          placeholder={
+            target
+              ? `'${target.name ?? target.id}'${context && contextLabel(doc, context) ? ` (${contextLabel(doc, context)})` : ''}에 남길 메모`
+              : '캔버스 가운데에 남길 메모'
+          }
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -113,6 +119,7 @@ export function NotesPanel({ doc, selectedId, currentPage, center, focusId, onCo
               <button onClick={() => onReveal(n)}>
                 <span className="text-check-meta">
                   <b className={`note-pin-num ${n.resolved ? 'done' : ''}`}>{pinNumber(n, notes.indexOf(n))}</b> {n.author} · {when(n.date)} · {layerLabel(n)}
+                  {n.context ? ` · ${contextLabel(doc, n.context) ?? `${n.context} (지워짐)`}` : ''}
                   {page !== currentPage && pageNames.get(page) ? ` · ${pageNames.get(page)}` : ''}
                 </span>
                 <span className="text-check-message">{n.text}</span>
@@ -126,29 +133,35 @@ export function NotesPanel({ doc, selectedId, currentPage, center, focusId, onCo
                 <div className="note-close-row">
                   <input
                     autoFocus
-                    placeholder="고친 내용 한 줄 (안 써도 돼요)"
+                    aria-label={closing.close ? '고친 내용' : '답글'}
+                    placeholder={closing.close ? '고친 내용 한 줄 (안 써도 돼요)' : '답글'}
                     value={closing.reply}
-                    onChange={(e) => setClosing({ id: n.id, reply: e.target.value })}
+                    onChange={(e) => setClosing({ ...closing, reply: e.target.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') setClosing(null);
+                    }}
                   />
                   <button
                     className="primary"
+                    disabled={!closing.close && !closing.reply.trim()}
                     onClick={() => {
-                      onCommit(resolveNote(doc, n.id, author, closing.reply));
+                      onCommit(closing.close ? resolveNote(doc, n.id, author, closing.reply) : replyNote(doc, n.id, author, closing.reply));
                       setClosing(null);
                     }}
                   >
-                    닫기
+                    {closing.close ? '닫기' : '답글'}
                   </button>
                 </div>
               ) : (
                 <div className="note-actions">
+                  <button onClick={() => setClosing({ id: n.id, reply: '', close: false })}>답글</button>
                   {n.resolved ? (
                     <>
                       <button onClick={() => onCommit(reopenNote(doc, n.id))}>다시 열기</button>
                       <button onClick={() => onCommit(deleteNote(doc, n.id))}>지우기</button>
                     </>
                   ) : (
-                    <button onClick={() => setClosing({ id: n.id, reply: '' })}>처리했어요</button>
+                    <button onClick={() => setClosing({ id: n.id, reply: '', close: true })}>처리했어요</button>
                   )}
                 </div>
               )}

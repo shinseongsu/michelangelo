@@ -5,8 +5,13 @@ import { setBeforeLeave } from './workspace';
 
 export interface Store {
   get(): DesignDoc;
-  /** Applies an edit. With `merge`, rapid edits such as scrubbing a value share one undo step. */
-  commit(next: DesignDoc, options?: { merge?: boolean }): void;
+  /**
+   * Applies an edit. With `merge`, rapid edits such as scrubbing a value share one undo step; with
+   * `replace`, the edit joins the last undo step (a follow-up the app makes, such as a spec sheet made again).
+   */
+  commit(next: DesignDoc, options?: { merge?: boolean; replace?: boolean }): void;
+  /** The document as the last edit from outside (an agent, another editor) left it. */
+  lastExternal(): DesignDoc | null;
   /** Records an undo step at the start of a drag. */
   begin(): void;
   /** Shows an in-progress drag without saving it. */
@@ -30,6 +35,7 @@ export function useDesignDoc() {
 
   if (!storeRef.current) {
     let current: DesignDoc | null = null;
+    let external: DesignDoc | null = null;
     let lastEditAt = 0;
     let timer: number | undefined;
     let waiting = false;
@@ -86,6 +92,7 @@ export function useDesignDoc() {
       fileInvalid = false;
       record();
       lastEditAt = 0;
+      external = next;
       show(next);
       setErrors([]);
       setStatus('외부 변경 반영됨');
@@ -100,8 +107,10 @@ export function useDesignDoc() {
     storeRef.current = {
       get: () => current ?? EMPTY,
       commit(next, options) {
-        if (!options?.merge || Date.now() - lastEditAt > 500) record();
-        lastEditAt = options?.merge ? Date.now() : 0;
+        if (!options?.replace) {
+          if (!options?.merge || Date.now() - lastEditAt > 500) record();
+          lastEditAt = options?.merge ? Date.now() : 0;
+        }
         show(next);
         save();
       },
@@ -110,6 +119,7 @@ export function useDesignDoc() {
         lastEditAt = 0;
       },
       preview: show,
+      lastExternal: () => external,
       save,
       async flush() {
         if (waiting) {

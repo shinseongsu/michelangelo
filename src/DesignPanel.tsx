@@ -29,6 +29,7 @@ import { CodeButton, CodeSection } from './CodePanel';
 import { ReviewSection } from './ReviewSection';
 import { TokenPick, TokensSection } from './TokensPanel';
 import { LayoutExtras } from './LayoutSection';
+import { AccessSection } from './AccessSection';
 import type { LayoutChange } from './LayoutSection';
 import { SPACING_KEYS } from './layout';
 
@@ -555,6 +556,7 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
               </>
             )}
           </Section>
+          {rawNode && <AccessSection raw={rawNode} store={store} />}
         </div>
       )}
       {node && tab === 'prototype' && (

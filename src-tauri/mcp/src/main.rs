@@ -100,7 +100,7 @@ impl tools::Host for Host<'_> {
     }
 
     fn check_site(&self, args: &Value) -> Result<Value, String> {
-        let timeout = args.get("timeoutSeconds").and_then(Value::as_u64).unwrap_or(180);
+        let timeout = args.get("timeoutSeconds").and_then(Value::as_u64).unwrap_or(600);
         site_check::ask(self.workspace, args, Duration::from_secs(4), Duration::from_secs(timeout))
     }
 }

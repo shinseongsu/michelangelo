@@ -14,7 +14,8 @@ interface Props {
 
 /**
  * Pins for open notes over the canvas. A note on a layer sits at the layer's top-right corner as the
- * canvas draws it (so it follows instances, breakpoints, and stacks); a note on a spot sits at its
+ * canvas draws it (so it follows instances, breakpoints, and stacks; a note about a breakpoint or
+ * variant sits on that view); a note on a spot sits at its
  * canvas point. Layers that are not drawn (another page, or off screen) have no pin.
  */
 export function NoteMarkers({ doc, viewport, currentPage, onPick }: Props) {
@@ -39,7 +40,11 @@ export function NoteMarkers({ doc, viewport, currentPage, onPick }: Props) {
       const next: typeof spots = [];
       for (const { n, i } of open) {
         if (n.layer) {
-          const el = stage.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(n.layer)}"]`);
+          // A note about a breakpoint or variant sits on the layer as that view draws it.
+          const inView = n.context
+            ? stage.querySelector<HTMLElement>(`[data-bp-root="${CSS.escape(n.context)}"] [data-node-id="${CSS.escape(n.layer)}"]`)
+            : null;
+          const el = inView ?? stage.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(n.layer)}"]`);
           if (!el) continue;
           const r = el.getBoundingClientRect();
           next.push({ note: n, label: pinNumber(n, i), x: r.right - box.left, y: r.top - box.top });

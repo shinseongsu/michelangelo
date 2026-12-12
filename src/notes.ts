@@ -28,6 +28,8 @@ export interface Note {
   resolvedBy?: string;
   /** Canvas page and position of a note on an empty spot. */
   page?: string;
+  /** Breakpoint or variant id the note is about; opening the note shows the layer there. */
+  context?: string;
   x?: number;
   y?: number;
   replies?: NoteReply[];
@@ -53,7 +55,11 @@ export function nextNoteId(notes: Note[]): string {
 const withNotes = (doc: DesignDoc, notes: Note[]): DesignDoc => ({ ...doc, notes }) as WithNotes;
 
 /** Adds a note on a layer, or on a spot of a canvas page when `layer` is empty. */
-export function addNote(doc: DesignDoc, input: { layer: string; text: string; author: string; page?: string; x?: number; y?: number }, now = nowIso()) {
+export function addNote(
+  doc: DesignDoc,
+  input: { layer: string; text: string; author: string; page?: string; x?: number; y?: number; context?: string | null },
+  now = nowIso(),
+) {
   const notes = notesOf(doc);
   const id = nextNoteId(notes);
   const note: Note = { id, layer: input.layer, author: input.author.trim() || '디자이너', text: input.text.trim(), date: now, resolved: false };
@@ -62,6 +68,7 @@ export function addNote(doc: DesignDoc, input: { layer: string; text: string; au
     note.x = Math.round(input.x ?? 0);
     note.y = Math.round(input.y ?? 0);
   }
+  if (input.context) note.context = input.context;
   return { doc: withNotes(doc, [...notes, note]), id };
 }
 
@@ -82,6 +89,52 @@ export function resolveNote(doc: DesignDoc, id: string, author: string, reply = 
     resolvedAt: now,
     resolvedBy: who,
   }));
+}
+
+/** Adds a reply and leaves the note open, as the core's `reply_note` does. */
+export function replyNote(doc: DesignDoc, id: string, author: string, text: string, now = nowIso()): DesignDoc {
+  const body = text.trim();
+  if (!body) return doc;
+  const who = author.trim() || '디자이너';
+  return change(doc, id, (n) => ({ ...n, replies: [...(n.replies ?? []), { author: who, text: body, date: now }] }));
+}
+
+/** "Phone 390" for a breakpoint, "Button · Size=Large" for a variant, or null when it is gone. */
+export function contextLabel(doc: DesignDoc, id: string | undefined): string | null {
+  if (!id) return null;
+  let found: string | null = null;
+  const walk = (nodes: DesignNode[]) => {
+    for (const n of nodes) {
+      if (found) return;
+      const bp = n.breakpoints?.find((b) => b.id === id);
+      if (bp) found = `${bp.name} ${bp.width}`;
+      const v = n.variants?.find((x) => x.id === id);
+      if (v) {
+        const values = Object.entries(v.values ?? {}).map(([k, x]) => `${k}=${x}`);
+        found = `${n.name ?? n.id} · ${values.length ? values.join(', ') : (v.name ?? v.id)}`;
+      }
+      if (n.children) walk(n.children);
+    }
+  };
+  walk(doc.nodes);
+  return found;
+}
+
+/** Every note by id with its reply count, to tell later what is new. */
+export function noteMarks(doc: DesignDoc): Map<string, { replies: number; note: Note }> {
+  return new Map(notesOf(doc).map((n) => [n.id, { replies: n.replies?.length ?? 0, note: n }]));
+}
+
+/** What is new in `next` compared with `seen`: notes added and notes with more replies. */
+export function newActivity(seen: Map<string, { replies: number }>, next: DesignDoc): { notes: Note[]; replies: Note[] } {
+  const notes: Note[] = [];
+  const replies: Note[] = [];
+  for (const n of notesOf(next)) {
+    const before = seen.get(n.id);
+    if (!before) notes.push(n);
+    else if ((n.replies?.length ?? 0) > before.replies) replies.push(n);
+  }
+  return { notes, replies };
 }
 
 /** Opens a closed note again. */

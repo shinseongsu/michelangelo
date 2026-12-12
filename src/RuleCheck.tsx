@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CATEGORY_LABEL, KIND_LABEL, pageName, percent, RULE_LABEL, ruleCounts, showValue, summaryText, summaryTone } from './checks';
 import type { CheckFinding, CheckKind, CheckReport, CoverageByCategory, FixResult, LargeTextItem } from './checks';
 import type { DesignDoc } from './doc';
+import { turnRuleOff } from './layerLint';
+import { SiteCheck } from './SiteCheck';
 import { transport } from './transport';
 
 const STEP = 150;
@@ -16,8 +18,8 @@ interface Props {
   onApply: (doc: DesignDoc) => void;
   onUndo: () => void;
   largeText?: { items: LargeTextItem[] | null; onRun: () => void };
-  /** After the first check: go to the first finding, or preview the automatic fixes. */
-  startAction?: 'reveal' | 'preview';
+  /** After the first check: go to the first finding, preview the automatic fixes, or check the exported site. */
+  startAction?: 'reveal' | 'preview' | 'site';
 }
 
 const SEVERITY: Record<string, string> = { error: '오류', warn: '경고', info: '참고' };
@@ -60,6 +62,12 @@ export function RuleCheck({ doc, kind, currentPage, onReveal, onApply, onUndo, l
     } catch (e) {
       setError(`고치지 못했어요: ${String(e)}`);
     }
+  };
+  const turnOff = (f: CheckFinding) => {
+    const next = turnRuleOff(doc, f.nodeId, f.rule);
+    onApply(next);
+    setDone(`'${f.nodeId.split('::')[0]}'에서 ${RULE_LABEL[f.rule] ?? f.rule} 규칙을 껐어요`);
+    void run(next);
   };
   const commit = (fixed: FixResult) => {
     const count = fixed.applied.filter((a) => !a.skipped).length;
@@ -138,6 +146,7 @@ export function RuleCheck({ doc, kind, currentPage, onReveal, onApply, onUndo, l
             {summaryText(report)}
             <small>
               {KIND_LABEL[kind]} 점검{report.summary.fixable ? ` · 자동 수정 가능 ${report.summary.fixable}개` : ''}
+              {report.ignoredByLayer ? ` · 레이어에서 끈 결과 ${report.ignoredByLayer}개` : ''}
               {stale ? ' · 디자인이 바뀌어 다시 점검이 필요해요' : ''}
             </small>
           </p>
@@ -149,6 +158,7 @@ export function RuleCheck({ doc, kind, currentPage, onReveal, onApply, onUndo, l
           {kind === 'design' && report.coverage && <CoverageTable report={report} currentPage={currentPage} />}
           {kind === 'accessibility' && report.contrast && <ContrastSummary report={report} />}
           {kind === 'accessibility' && largeText && <LargeText {...largeText} onReveal={onReveal} />}
+          {kind === 'accessibility' && <SiteCheck doc={doc} onReveal={onReveal} autoRun={startAction === 'site'} />}
           {ruleCounts(report).length > 1 && (
             <div className="check-chips" role="group" aria-label="규칙으로 거르기">
               <button className={rule === null ? 'active' : ''} aria-pressed={rule === null} onClick={() => setRule(null)}>
@@ -163,7 +173,14 @@ export function RuleCheck({ doc, kind, currentPage, onReveal, onApply, onUndo, l
           )}
           <ul className="text-check-list">
             {findings.slice(0, shown).map((f) => (
-              <Item key={f.key} f={f} doc={doc} onReveal={onReveal} onFix={stale ? undefined : () => void apply([f.key])} />
+              <Item
+                key={f.key}
+                f={f}
+                doc={doc}
+                onReveal={onReveal}
+                onFix={stale ? undefined : () => void apply([f.key])}
+                onOff={stale ? undefined : () => turnOff(f)}
+              />
             ))}
           </ul>
           {findings.length > shown && (
@@ -182,7 +199,15 @@ export function RuleCheck({ doc, kind, currentPage, onReveal, onApply, onUndo, l
   );
 }
 
-function Item({ f, doc, onReveal, onFix }: { f: CheckFinding; doc: DesignDoc; onReveal: Props['onReveal']; onFix?: () => void }) {
+interface ItemProps {
+  f: CheckFinding;
+  doc: DesignDoc;
+  onReveal: Props['onReveal'];
+  onFix?: () => void;
+  onOff?: () => void;
+}
+
+function Item({ f, doc, onReveal, onFix, onOff }: ItemProps) {
   return (
     <li className="check-item">
       <button onClick={() => onReveal({ nodeId: f.nodeId, context: f.context ?? null, page: f.page })}>
@@ -193,11 +218,18 @@ function Item({ f, doc, onReveal, onFix }: { f: CheckFinding; doc: DesignDoc; on
         </span>
         {f.suggestion && f.rule !== 'dictionary' && f.rule !== 'ending' && <span className="text-check-hint">제안: {f.suggestion}</span>}
       </button>
-      {f.fix && onFix && (
-        <button className="check-fix" onClick={onFix} title={f.fixable ? '보이는 모습은 그대로예요' : '보이는 모습이 바뀌어요'}>
-          {f.fixable ? '고치기' : '제안 적용'}
-        </button>
-      )}
+      <div className="check-item-actions">
+        {f.fix && onFix && (
+          <button className="check-fix" onClick={onFix} title={f.fixable ? '보이는 모습은 그대로예요' : '보이는 모습이 바뀌어요'}>
+            {f.fixable ? '고치기' : f.rule === 'component-detached' ? '인스턴스로' : '제안 적용'}
+          </button>
+        )}
+        {onOff && (
+          <button className="check-off" onClick={onOff} title={`이 ${f.nodeId.includes('::') ? '인스턴스' : '레이어'}와 그 안에서 이 규칙을 꺼요 (lint 설정)`}>
+            끄기
+          </button>
+        )}
+      </div>
     </li>
   );
 }

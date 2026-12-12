@@ -51,6 +51,8 @@ export interface CheckReport {
   summary: { errors: number; warnings: number; info: number; fixable: number; byRule: Record<string, number> };
   findings: CheckFinding[];
   truncated?: number;
+  /** Findings layers turned off with their own `lint` setting. */
+  ignoredByLayer?: number;
   configErrors?: string[];
   notes?: string[];
   coverage?: { document: CoverageByCategory; pages: { id: string; name: string; coverage: CoverageByCategory }[] };
@@ -81,10 +83,12 @@ export const RULE_LABEL: Record<string, string> = {
   'token-spacing': '간격 토큰',
   'token-font-size': '글자 크기 토큰',
   'pattern-primary-action': '주요 버튼 위치',
+  'component-detached': '떨어져 나온 레이어',
   contrast: '글자 대비',
   'touch-target-min': '누르는 영역 (최소)',
   'touch-target': '누르는 영역 (권장)',
   'image-alt': '이미지 대체 텍스트',
+  'pressable-name': '링크·버튼 이름',
   'button-states': '버튼 상태',
   dictionary: '바꿀 말',
   ending: '끝맺음',

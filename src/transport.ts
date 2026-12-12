@@ -32,6 +32,12 @@ interface DesignTransport {
   fix(doc: DesignDoc, kinds: CheckKind[], keys?: string[]): Promise<FixResult>;
   /** 디자인 시스템: usages, unused, token renaming, the token palette, and component specs from the Rust core (`library::run`). */
   library<T = unknown>(doc: DesignDoc, op: string, args?: Record<string, unknown>): Promise<T>;
+  /** Where design files in another folder use this design's token or component (desktop app only). */
+  externalUsages?(folder: string, query: { token?: string; component?: string }): Promise<unknown>;
+  /** Asks for a folder; null when the person cancels (desktop app only). */
+  chooseFolder?(title: string): Promise<string | null>;
+  /** Sends the answer to an MCP `check_site` request back to the server (desktop app only). */
+  siteCheckDone?(id: string, answer: { report?: unknown; error?: string }): Promise<void>;
   onUpdate(handler: (payload: UpdatePayload) => void): () => void;
   onError(handler: (payload: ErrorPayload) => void): () => void;
 }
@@ -167,6 +173,9 @@ const tauri: DesignTransport = {
   check: (doc, kinds) => invoke('design_check', new TextEncoder().encode(JSON.stringify({ doc, kinds }))),
   fix: (doc, kinds, keys) => invoke('design_fix', new TextEncoder().encode(JSON.stringify({ doc, kinds, keys }))),
   library: (doc, op, args) => invoke('design_library', new TextEncoder().encode(JSON.stringify({ ...args, doc, op }))),
+  externalUsages: (folder, query) => invoke('design_external_usages', { folder, token: query.token ?? null, component: query.component ?? null }),
+  chooseFolder: (title) => invoke<string | null>('choose_folder', { title }),
+  siteCheckDone: (id, answer) => invoke('site_check_done', new TextEncoder().encode(JSON.stringify({ id, ...answer }))),
   onUpdate: (handler) =>
     tauriListener<Parsed>('design:changed', ({ doc }) => {
       if (doc) handler({ doc });

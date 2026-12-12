@@ -1,5 +1,6 @@
 //! Michelangelo desktop shell: the workspace folder, file sync with the editor, menus, and dialogs.
 
+pub mod site;
 pub mod sync;
 
 use std::path::{Path, PathBuf};
@@ -24,6 +25,8 @@ struct Workspace {
     dir: PathBuf,
     sync: Arc<DesignSync>,
     _watcher: notify::RecommendedWatcher,
+    /// Requests from the MCP server's `check_site`.
+    _site_watcher: Option<notify::RecommendedWatcher>,
 }
 
 /// The open workspace. `None` while the start screen is shown.
@@ -69,7 +72,8 @@ fn open_workspace(app: &AppHandle, dir: PathBuf, name: Option<&str>) -> Result<(
         eprintln!("[michelangelo] could not update the recent list: {e}");
     }
     // Replacing the old workspace drops its watcher, which ends its watch thread.
-    *app.state::<Current>().0.lock().unwrap() = Some(Arc::new(Workspace { dir, sync, _watcher: watcher }));
+    let site_watcher = site::watch(app, &dir);
+    *app.state::<Current>().0.lock().unwrap() = Some(Arc::new(Workspace { dir, sync, _watcher: watcher, _site_watcher: site_watcher }));
     Ok(())
 }
 
@@ -416,13 +420,79 @@ async fn design_fix(current: State<'_, Current>, request: tauri::ipc::Request<'_
 /// 디자인 시스템 and 메모 panels: usages, unused tokens and components, token renaming, the token
 /// palette, and component specs (`{"doc", "op", …}` as the raw request body; see `library::run`).
 #[tauri::command]
-async fn design_library(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+async fn design_library(current: State<'_, Current>, request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
     let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("요청이 없습니다".into()) };
     let text = std::str::from_utf8(data).map_err(|e| format!("요청이 UTF-8이 아닙니다: {e}"))?;
-    let value = michelangelo_core::validate::parse_json(text)?;
+    let mut value = michelangelo_core::validate::parse_json(text)?;
+    if let (Some(rules), Some(map)) = (check_rules(&current), value.as_object_mut()) {
+        map.insert("rules".into(), serde_json::Value::String(rules));
+    }
     let json = with_stack(|| {
         let op = value.get("op").and_then(serde_json::Value::as_str).unwrap_or_default();
         michelangelo_core::library::run(&value["doc"], op, &value).map(|v| michelangelo_core::js::stringify(&v, 0))
+    })??;
+    Ok(tauri::ipc::Response::new(json))
+}
+
+/// The editor's answer to a `check_site` request (`{"id", "report"}` or `{"id", "error"}` as the raw
+/// request body), written where the MCP server waits for it.
+#[tauri::command]
+fn site_check_done(current: State<Current>, request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else { return Err("답이 없습니다".into()) };
+    let value: serde_json::Value = serde_json::from_slice(data).map_err(|e| e.to_string())?;
+    let id = value.get("id").and_then(serde_json::Value::as_str).unwrap_or_default();
+    let body = match value.get("error") {
+        Some(e) => serde_json::json!({ "error": e }),
+        None => value.get("report").cloned().unwrap_or_default(),
+    };
+    eprintln!("[michelangelo] site check {id} answered: {}", body.get("summary").or(body.get("error")).cloned().unwrap_or_default());
+    michelangelo_shared::site_check::answer(&current.get()?.dir, id, &body.to_string())
+}
+
+/// The `check_site` requests waiting for the open project; taking them removes their files, which
+/// tells the MCP server the app has them.
+#[tauri::command]
+fn site_check_take(current: State<Current>) -> Vec<serde_json::Value> {
+    let Ok(ws) = current.get() else { return vec![] };
+    let list = michelangelo_shared::site_check::take_requests(&ws.dir);
+    for r in &list {
+        eprintln!("[michelangelo] site check asked: {r}");
+    }
+    list
+}
+
+/// Asks for a folder to search for other design files; `None` when the person cancels.
+#[tauri::command]
+async fn choose_folder(app: AppHandle, title: String) -> Result<Option<String>, String> {
+    let mut dialog = app.dialog().file().set_directory(app.state::<Current>().dir().parent().map(Path::to_path_buf).unwrap_or_default()).set_title(title);
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win);
+    }
+    let Some(picked) = dialog.blocking_pick_folder() else { return Ok(None) };
+    Ok(Some(picked.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned()))
+}
+
+/// Where design files in `folder` (one the person picked) use this design's token or component.
+/// Reads only design/page.json files inside that folder, without following symbolic links.
+#[tauri::command]
+async fn design_external_usages(
+    current: State<'_, Current>,
+    folder: String,
+    token: Option<String>,
+    component: Option<String>,
+) -> Result<tauri::ipc::Response, String> {
+    let ws = current.get()?;
+    let ours = std::fs::read_to_string(ws.sync.file()).map_err(|e| format!("파일을 읽을 수 없습니다: {e}"))?;
+    let found = michelangelo_shared::designs::find_designs(Path::new(&folder), Some(ws.sync.file()))?;
+    let designs: Vec<michelangelo_core::library::external::Design> = found
+        .iter()
+        .map(|f| michelangelo_core::library::external::Design { file: f.relative.clone(), text: michelangelo_shared::designs::read_design(f) })
+        .collect();
+    let args = serde_json::json!({ "token": token, "component": component });
+    let json = with_stack(|| {
+        let doc = michelangelo_core::parse_doc(&ours).doc.ok_or_else(|| "이 디자인 파일이 올바르지 않습니다".to_string())?;
+        let query = michelangelo_core::library::usages::Query::from_args(&args)?;
+        michelangelo_core::library::external::external_usages(&doc, &query, &designs, 20).map(|v| michelangelo_core::js::stringify(&v, 0))
     })??;
     Ok(tauri::ipc::Response::new(json))
 }
@@ -645,6 +715,10 @@ pub fn run() {
             design_check,
             design_fix,
             design_library,
+            design_external_usages,
+            site_check_done,
+            site_check_take,
+            choose_folder,
             design_history_list,
             design_history_save,
             design_history_read,

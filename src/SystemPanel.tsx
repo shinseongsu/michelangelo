@@ -2,13 +2,16 @@ import { useEffect, useMemo, useState } from 'react';
 import './system.css';
 import type { DesignDoc } from './doc';
 import { Icon } from './Icons';
-import { impactLine, mainComponents, placeFrame, specFileName, usageLine, validTokenId } from './library';
+import { CHECK_STATUS, impactLine, mainComponents, placeFrame, specFileName, usageLine, validTokenId } from './library';
+import { ExternalUsages } from './ExternalUsages';
+import { SystemReportView } from './SystemReport';
 import type { ComponentSpec, GeneratedFrame, RenameResult, UnusedResult, Usage, UsageResult } from './library';
 import { transport } from './transport';
 
-export type SystemTab = 'tokens' | 'components' | 'unused';
+export type SystemTab = 'report' | 'tokens' | 'components' | 'unused';
 
 const TABS: { id: SystemTab; label: string }[] = [
+  { id: 'report', label: '현황' },
   { id: 'tokens', label: '토큰' },
   { id: 'components', label: '컴포넌트' },
   { id: 'unused', label: '안 쓰는 것' },
@@ -185,6 +188,15 @@ export function SystemPanel({ doc, tab, setTab, currentPage, startWith, onCommit
           .map(([k, s]) => `${STATE_LABEL[k] ?? k} ${s.has ? '있음' : '없음'}`)
           .join(' · ')}
       </p>
+      {spec.checklist && (
+        <ul className="spec-checklist" aria-label="체크리스트">
+          {spec.checklist.map((c) => (
+            <li key={c.id} className={c.status}>
+              <b>{CHECK_STATUS[c.status]}</b> {c.label} <span className="text-check-meta">{c.detail}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="check-actions">
         <button className="primary" disabled={busy} onClick={() => void generate('spec_sheet', { id: spec.id })}>
           스펙 시트 만들기
@@ -200,6 +212,18 @@ export function SystemPanel({ doc, tab, setTab, currentPage, startWith, onCommit
           }}
         >
           Markdown 저장
+        </button>
+        <button
+          disabled={busy}
+          onClick={async () => {
+            const y = await ask<{ yaml: string }>('spec_yaml', { id: spec.id });
+            if (!y) return;
+            const saved = await transport.exportFile(specFileName(spec).replace(/\.md$/, '.yaml'), new TextEncoder().encode(y.yaml), 'application/yaml');
+            if (saved.path) onNotice(`저장함: ${saved.path}`);
+            if (saved.error) setError(saved.error);
+          }}
+        >
+          YAML 저장
         </button>
       </div>
     </section>
@@ -223,6 +247,7 @@ export function SystemPanel({ doc, tab, setTab, currentPage, startWith, onCommit
       </div>
       {error && <p className="text-check-config-error">{error}</p>}
       {busy && <p className="text-check-note">찾는 중…</p>}
+      {tab === 'report' && <SystemReportView doc={doc} onReveal={onReveal} />}
       {tab === 'tokens' &&
         (tokens.length ? (
           <>
@@ -247,6 +272,7 @@ export function SystemPanel({ doc, tab, setTab, currentPage, startWith, onCommit
                     <div className="system-detail">
                       {usageList}
                       {renameBox}
+                      <ExternalUsages query={{ token: t.id }} />
                     </div>
                   )}
                 </li>
@@ -274,6 +300,7 @@ export function SystemPanel({ doc, tab, setTab, currentPage, startWith, onCommit
                     <div className="system-detail">
                       {usageList}
                       {specBox}
+                      <ExternalUsages query={{ component: m.id }} />
                     </div>
                   )}
                 </li>

@@ -312,6 +312,13 @@ export interface DesignNode {
   component?: boolean;
   /** Made from the design system (`token-palette`, `component-spec`): drawn on the canvas, not a site page. */
   generated?: string;
+  /** On a spec sheet: the main component it was made from, and a hash of the sheet as made. */
+  generatedFrom?: string;
+  generatedHash?: string;
+  /** Rule settings for this layer and what is inside it, such as `{ "token-color": "off" }` (and the 문구 점검 rules). */
+  lint?: Record<string, unknown>;
+  /** What a screen reader says for a link or button that shows only an icon. */
+  ariaLabel?: string;
   /** For `instance` nodes: the main component's id. */
   componentId?: string;
   /** For `instance` nodes: changes to the main component's layers, keyed by layer id. */

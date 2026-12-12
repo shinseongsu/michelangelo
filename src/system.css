@@ -128,6 +128,38 @@
 .note-marker:hover {
   background: #ffc54d;
 }
+.count-badge.fresh {
+  background: var(--accent);
+  color: #fff;
+}
+.access-field {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.access-field input {
+  padding: 6px 8px;
+  background: var(--panel-2);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--text);
+}
+.access-field input:focus {
+  border-color: var(--accent);
+}
+.access-off {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+.access-off .link {
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
 .count-badge {
   margin-left: 4px;
   padding: 0 5px;
@@ -268,4 +300,64 @@
 }
 .history-kind.moved {
   color: #6aa6ff;
+}
+
+.report-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.report-grid div {
+  display: grid;
+  gap: 1px;
+  padding: 8px 10px;
+  background: var(--panel-2);
+  border-radius: 8px;
+}
+.report-grid b {
+  font-size: 18px;
+}
+.report-grid span {
+  font-size: 11px;
+}
+.report-grid small {
+  color: var(--muted);
+  font-size: 10px;
+}
+.spec-checklist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 3px;
+  font-size: 11px;
+}
+.spec-checklist b {
+  display: inline-block;
+  min-width: 52px;
+  padding: 0 4px;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 10px;
+  background: var(--panel);
+}
+.spec-checklist .ok b {
+  color: #7ee2a8;
+}
+.spec-checklist .warn b,
+.spec-checklist .unknown b {
+  color: #ffc54d;
+}
+.spec-checklist .fail b {
+  color: #ff8a80;
+}
+.check-preview .spec-checklist {
+  max-height: none;
+}
+.check-preview .spec-checklist li {
+  display: block;
+  line-height: 1.6;
+}
+.spec-checklist .text-check-meta {
+  display: block;
 }

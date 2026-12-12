@@ -204,7 +204,7 @@ pub fn tools() -> Vec<Value> {
             obj(
                 json!({
                     "page": { "type": "string", "description": "Site page (top-level frame) id; default every page" },
-                    "timeoutSeconds": { "type": "integer", "minimum": 5, "description": "How long to wait for the app; default 180" },
+                    "timeoutSeconds": { "type": "integer", "minimum": 5, "description": "How long to wait for the app; default 600 (a site of 450 pages takes about 90 seconds)" },
                 }),
                 &[],
             ),

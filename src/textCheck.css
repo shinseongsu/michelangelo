@@ -268,7 +268,8 @@
 .check-preview,
 .check-coverage,
 .check-contrast,
-.check-large {
+.check-large,
+.check-site {
   display: grid;
   gap: 6px;
   padding: 8px 10px;
@@ -385,8 +386,39 @@
   font-weight: 700;
   box-shadow: 0 0 0 1px #fff2;
 }
-.check-large h4 {
+.check-large h4,
+.check-site h4 {
   margin: 0;
+}
+.check-site p {
+  margin: 0;
+}
+.site-nodes {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 4px 8px;
+  display: grid;
+  gap: 2px;
+  font-size: 11px;
+}
+.site-nodes button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.check-item-actions {
+  display: grid;
+  justify-items: end;
+}
+.check-off {
+  align-self: start;
+  padding: 3px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.check-off:hover {
+  color: var(--text);
+  background: var(--panel-2);
 }
 .check-more {
   padding: 6px;

@@ -29,7 +29,7 @@ interface Props extends TextProps {
   onUndo: () => void;
   onClose: () => void;
   /** Done once after the first check of the opening tab (scripted screenshots). */
-  startAction?: 'reveal' | 'preview';
+  startAction?: 'reveal' | 'preview' | 'site';
 }
 
 /**

@@ -530,13 +530,15 @@ export function detachInstance(doc: DesignDoc, id: string): { doc: DesignDoc; id
   const resolved = findNode(expand(doc.nodes), id);
   if (!resolved?.instanceOf || (!parentOf(doc.nodes, id) && !doc.nodes.some((n) => n.id === id))) return { doc, id };
   const renamed = new Map<string, string>();
-  const strip = (n: DesignNode): DesignNode => {
-    const { instanceOf: _drop, hoverState: _hover, machine: _machine, slot: _slot, transition: _transition, interactions: _ix, ...rest } = n;
+  // The copy shows mains that may sit on another canvas page; only a top-level instance keeps its own `page`.
+  const ownPage = doc.nodes.find((n) => n.id === id)?.page;
+  const strip = (n: DesignNode, root = false): DesignNode => {
+    const { instanceOf: _drop, hoverState: _hover, machine: _machine, slot: _slot, transition: _transition, interactions: _ix, page: _page, ...rest } = n;
     const next = newId(n.type);
     renamed.set(n.id, next);
-    return { ...rest, id: next, children: n.children?.map(strip) };
+    return { ...rest, ...(root && ownPage !== undefined && { page: ownPage }), id: next, children: n.children?.map((c) => strip(c)) };
   };
-  const real = strip(resolved);
+  const real = strip(resolved, true);
   // Breakpoint overrides keyed "<instance>::<layer>" follow the layers to their new ids.
   const rekey = (overrides: Record<string, NodeOverride> | undefined) =>
     overrides && Object.fromEntries(Object.entries(overrides).map(([key, value]) => [renamed.get(key) ?? key, value]));

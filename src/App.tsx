@@ -38,6 +38,7 @@ import { historyAvailable } from './history';
 import type { SystemTab } from './SystemPanel';
 import { transport } from './transport';
 import { useDesignDoc } from './useDesignDoc';
+import { useNoteAlerts, useSiteCheckRequests, useSpecRefresh } from './useAppWatch';
 import { tokenVariables } from './tokens';
 import { reviewStates } from './review';
 import { isDesktop, workspace } from './workspace';
@@ -89,7 +90,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   // 점검 panel: null when closed; otherwise the font and copy scale the canvas renders (문구 tab).
   const [textCheck, setTextCheck] = useState<StressOptions | null>(null);
   const [checkTab, setCheckTab] = useState<CheckTab>('text');
-  const [checkAction, setCheckAction] = useState<'reveal' | 'preview' | undefined>();
+  const [checkAction, setCheckAction] = useState<'reveal' | 'preview' | 'site' | undefined>();
   // 메모 and 디자인 시스템 panels share the place of the 점검 panel; one is open at a time.
   const [side, setSide] = useState<'notes' | 'system' | 'history' | null>(null);
   const [historyStart, setHistoryStart] = useState<{ version?: string; frame?: string }>({});
@@ -444,12 +445,12 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
       const [tab, action] = (value ?? '').split(':');
       if (!['text', 'design', 'accessibility', 'writing'].includes(tab)) return;
       setCheckTab(tab as CheckTab);
-      setCheckAction(action === 'reveal' || action === 'preview' ? action : undefined);
+      setCheckAction(action === 'reveal' || action === 'preview' || action === 'site' ? action : undefined);
       setTextCheck({ fontScale: 1, lengthScale: 1 });
     });
   }, [doc]);
   // MICHELANGELO_OPEN (or ?open= in the browser) opens the 메모 or 디자인 시스템 panel once, for scripted screenshots:
-  // `notes`, `notes:<note id>`, `system:<tokens|components|unused>[:<token or component id>]`, `layer:<layer id>[:<zoom>]`,
+  // `notes`, `notes:<note id>`, `system:<report|tokens|components|unused>[:<token or component id>]`, `layer:<layer id>[:<zoom>]`,
   // `history[:<version id>[:<frame id>]]`, or `code:<layer id>` (opens its React code).
   const openStarted = useRef(false);
   useEffect(() => {
@@ -470,7 +471,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
       } else if (panel === 'code' && a) {
         reveal({ nodeId: a, zoom: Number(b) || undefined });
         window.setTimeout(() => window.dispatchEvent(new CustomEvent('michelangelo:code', { detail: a })), 600);
-      } else if (panel === 'system' && ['tokens', 'components', 'unused'].includes(a)) {
+      } else if (panel === 'system' && ['report', 'tokens', 'components', 'unused'].includes(a)) {
         setSystemTab(a as SystemTab);
         setSystemStart(b || undefined);
         setSide('system');
@@ -540,7 +541,9 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
       setSelection([nodeId]);
       const center = (id: string, tries: number, last = false) => {
         const stage = document.querySelector<HTMLElement>('.stage');
-        const el = stage?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
+        // In a breakpoint or variant, the layer as that view draws it.
+        const inView = ctx ? stage?.querySelector<HTMLElement>(`[data-bp-root="${CSS.escape(ctx)}"] [data-node-id="${CSS.escape(id)}"]`) : null;
+        const el = inView ?? stage?.querySelector<HTMLElement>(`[data-node-id="${CSS.escape(id)}"]`);
         if (!stage || !el) {
           if (tries > 0) requestAnimationFrame(() => center(id, tries - 1, last));
           else if (top && id !== top.id && !last) center(top.id, 0);
@@ -579,7 +582,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     setSide('notes');
     setTextCheck(null);
     if (note.layer) {
-      reveal({ nodeId: note.layer });
+      reveal({ nodeId: note.layer, context: note.context ?? null });
       return;
     }
     if (note.page && note.page !== currentPage && pages.some((p) => p.id === note.page)) setPageId(note.page);
@@ -592,6 +595,9 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   });
 
   const openNotes = doc ? notesOf(doc).filter((n) => !n.resolved).length : 0;
+  const newNotes = useNoteAlerts(doc, store, side === 'notes', setNotice);
+  useSiteCheckRequests(store, setNotice);
+  useSpecRefresh(doc, store, setNotice);
 
   const saveTextLint = (config: TextLintConfig) => store.commit({ ...store.get(), textLint: config } as DesignDoc);
   const setLayerRule = (id: string, rule: RuleId, value: number | undefined) => {
@@ -653,6 +659,11 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
           >
             <Icon name="note" size={14} />
             메모{openNotes > 0 && <span className="count-badge">{openNotes}</span>}
+            {newNotes > 0 && (
+              <span className="count-badge fresh" title="밖에서 새로 온 메모와 답글">
+                새 {newNotes}
+              </span>
+            )}
           </button>
           {historyAvailable() && (
             <button
@@ -793,6 +804,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
             <NotesPanel
               doc={doc}
               selectedId={selection.length === 1 ? selection[0] : null}
+              context={context}
               currentPage={currentPage}
               center={screenCenter}
               focusId={noteFocus}
