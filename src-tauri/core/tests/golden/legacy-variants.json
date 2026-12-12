@@ -1,0 +1,85 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "b1",
+      "type": "frame",
+      "component": true,
+      "x": 0,
+      "y": 0,
+      "width": 10,
+      "height": 10,
+      "variants": [
+        {
+          "id": "b1-hover",
+          "name": "Hover",
+          "overrides": {}
+        },
+        {
+          "id": "b1-press",
+          "name": "Pressed"
+        }
+      ]
+    },
+    {
+      "id": "b2",
+      "type": "frame",
+      "component": true,
+      "x": 0,
+      "y": 0,
+      "width": 10,
+      "height": 10,
+      "props": [
+        {
+          "id": "b2-size",
+          "name": "Size",
+          "type": "variant",
+          "values": [
+            "Small"
+          ]
+        },
+        {
+          "id": "b2-state",
+          "name": "State",
+          "type": "variant",
+          "values": [
+            "Default"
+          ]
+        }
+      ],
+      "variants": [
+        {
+          "id": "b2-v",
+          "name": "Size=Large, State=Hover"
+        },
+        {
+          "id": "b2-w",
+          "name": "Color=Red"
+        }
+      ]
+    },
+    {
+      "id": "b3",
+      "type": "frame",
+      "component": true,
+      "x": 0,
+      "y": 0,
+      "width": 10,
+      "height": 10,
+      "props": [
+        {
+          "id": "b3-state",
+          "name": "State",
+          "type": "text",
+          "layer": "nope"
+        }
+      ],
+      "variants": [
+        {
+          "id": "b3-v",
+          "name": "On"
+        }
+      ]
+    }
+  ]
+}

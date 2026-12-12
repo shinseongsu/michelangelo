@@ -1,0 +1,247 @@
+[
+ {
+  "name": "get_guide",
+  "title": "디자인 파일 형식 안내",
+  "description": "Returns the Michelangelo design format guide (layers, stacks, components, variants, breakpoints, interactions). Read it before editing.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "get_outline",
+  "title": "레이어 구조 보기",
+  "description": "Lists layers as an indented tree, grouped by canvas page when the document has pages: id, type, name, text, position and size, and tags for components, instances, stacks, and breakpoints. Use it to find ids.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "maxDepth": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "How many levels to show; default all"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "get_layers",
+  "title": "레이어 JSON 보기",
+  "description": "Returns the full JSON of the given layers (including children) or of any object with that id, such as a breakpoint or variant. Omit ids for the whole document.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "add_layers",
+  "title": "레이어 추가",
+  "description": "Adds layers (with any children) to a frame, or to the canvas when parentId is null. Layers follow the guide format; missing ids are generated. Returns the new ids.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "parentId": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "Frame to add into, or null for a new top-level frame/page"
+    },
+    "index": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Position among the parent's children; default last (on top)"
+    },
+    "layers": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "additionalProperties": {}
+     }
+    }
+   },
+   "required": [
+    "parentId",
+    "layers"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "update_layer",
+  "title": "레이어 수정",
+  "description": "Changes fields of a layer, or of any object with that id such as a breakpoint or variant. `style` is merged key by key; a null value removes a field or style key.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "changes": {
+     "type": "object",
+     "additionalProperties": {}
+    }
+   },
+   "required": [
+    "id",
+    "changes"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "set_override",
+  "title": "오버라이드 설정",
+  "description": "Sets how one layer looks in a component instance, a breakpoint, or a variant, without changing the shared design. target is the instance, breakpoint, or variant id; layerId is the layer inside it (for a layer inside an instance at a breakpoint, use \"<instance id>::<layer id>\"). Null values remove that override field; pass reset: true to drop the layer's override entirely.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "target": {
+     "type": "string"
+    },
+    "layerId": {
+     "type": "string"
+    },
+    "override": {
+     "type": "object",
+     "additionalProperties": {}
+    },
+    "reset": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "target",
+    "layerId"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "move_layer",
+  "title": "레이어 이동",
+  "description": "Moves a layer into another frame (or to the canvas with null) at the given index.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "parentId": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "index": {
+     "type": "integer",
+     "minimum": 0
+    }
+   },
+   "required": [
+    "id",
+    "parentId"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "delete_layers",
+  "title": "레이어 삭제",
+  "description": "Deletes layers and their children. The open app can undo it with Cmd+Z.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "ids": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "minItems": 1
+    }
+   },
+   "required": [
+    "ids"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "destructiveHint": true
+  }
+ },
+ {
+  "name": "replace_document",
+  "title": "문서 전체 교체",
+  "description": "Replaces the whole design with a new document ({ \"version\": 2, \"nodes\": [...] }). Prefer the smaller tools for edits.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "document": {
+     "type": "object",
+     "additionalProperties": {}
+    }
+   },
+   "required": [
+    "document"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "destructiveHint": true
+  }
+ },
+ {
+  "name": "validate",
+  "title": "검사",
+  "description": "Checks the design file and lists any problems.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {},
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "export_html",
+  "title": "HTML 내보내기",
+  "description": "Exports the site (each top-level frame is a page; breakpoints become media queries) to one HTML file and returns its path.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string",
+     "description": "Output file; default <workspace>/site.html"
+    },
+    "startPage": {
+     "type": "string"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ }
+]

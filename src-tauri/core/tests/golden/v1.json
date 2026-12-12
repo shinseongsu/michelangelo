@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "page": {
+    "width": 800,
+    "height": 600,
+    "background": "#fafafa"
+  },
+  "nodes": [
+    {
+      "id": "a",
+      "type": "rectangle",
+      "x": 1,
+      "y": 2,
+      "width": 3,
+      "height": 4
+    }
+  ]
+}

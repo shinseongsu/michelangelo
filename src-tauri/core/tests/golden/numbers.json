@@ -1,0 +1,64 @@
+{
+  "999": {
+    "2": 3,
+    "10": 2,
+    "z": 1,
+    "a": 4
+  },
+  "version": 2,
+  "nodes": [
+    {
+      "id": "n",
+      "type": "frame",
+      "x": 1e+21,
+      "y": 1e-7,
+      "width": 0.1,
+      "height": 100,
+      "style": {
+        "opacity": 0.30000000000000004,
+        "width": 123456789012345680000,
+        "top": 0,
+        "left": 5e-324,
+        "fontSize": 1.7976931348623157e+308
+      },
+      "layout": {
+        "direction": "column",
+        "gap": 0.125,
+        "padding": 1.005,
+        "align": "start",
+        "justify": "start"
+      },
+      "children": [
+        {
+          "id": "n1",
+          "type": "text",
+          "x": 0,
+          "y": 0,
+          "width": 10,
+          "height": 10,
+          "text": "\u0001\u001f\t\"\\  <script>",
+          "hover": {
+            "x": 0.5,
+            "y": 1e-7,
+            "scale": 1
+          },
+          "loop": {
+            "to": {
+              "x": 1e+21
+            },
+            "transition": {
+              "type": "ease",
+              "ease": [
+                0.0625,
+                0.0005,
+                1.0625,
+                -0.0625
+              ],
+              "duration": 0.5
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

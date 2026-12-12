@@ -1,0 +1,6 @@
+{
+ "errors": [
+  "nodes[1].variants[1]: \"Size=Small, State=Default\" 조합이 b2와 같습니다",
+  "nodes[2].props[1]: layer \"nope\"가 이 컴포넌트 안에 없습니다"
+ ]
+}

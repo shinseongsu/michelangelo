@@ -1,0 +1,5 @@
+{
+ "errors": [],
+ "warnings": [],
+ "saved": "{\n  \"version\": 2,\n  \"pages\": [\n    {\n      \"id\": \"page-a\",\n      \"name\": \"A\"\n    },\n    {\n      \"id\": \"page-b\",\n      \"name\": \"B\"\n    }\n  ],\n  \"nodes\": [\n    {\n      \"id\": \"a1\",\n      \"type\": \"frame\",\n      \"page\": \"page-b\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 10,\n      \"height\": 10,\n      \"children\": [\n        {\n          \"id\": \"a1-t\",\n          \"type\": \"text\",\n          \"text\": \"A very long text that is longer than forty characters for sure\",\n          \"x\": 0,\n          \"y\": 0,\n          \"width\": 10,\n          \"height\": 10\n        }\n      ]\n    },\n    {\n      \"id\": \"a2\",\n      \"type\": \"frame\",\n      \"x\": 0,\n      \"y\": 0,\n      \"width\": 10,\n      \"height\": 10\n    }\n  ]\n}\n"
+}

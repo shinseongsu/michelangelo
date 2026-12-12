@@ -1,0 +1,484 @@
+//! The MCP tools as pure functions: no file system, no protocol. The MCP server reads
+//! design/page.json, calls `run_tool`, and writes `write` (and `export_html`) back atomically.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use serde_json::{json, Map, Value};
+
+use crate::doc::{canvas_pages, find_by_id, find_by_id_mut, find_node, insert_nodes, move_node, nodes_on_page, remove_nodes};
+use crate::js;
+use crate::validate::{doc_warnings, parse_doc};
+
+pub struct ToolContext<'a> {
+    /// Absolute path of design/page.json, shown by get_outline.
+    pub design_file: &'a str,
+    /// The design format guide.
+    pub guide: &'a str,
+    /// Absolute path export_html writes to, resolved by the host from `path` against the workspace.
+    pub export_file: Option<&'a str>,
+}
+
+/// What one tool call produced.
+#[derive(Debug, Default, PartialEq)]
+pub struct Outcome {
+    pub text: String,
+    pub is_error: bool,
+    /// New, already validated contents of design/page.json.
+    pub write: Option<String>,
+    /// HTML for the export file.
+    pub export_html: Option<String>,
+}
+
+fn ok(text: impl Into<String>) -> Outcome {
+    Outcome { text: text.into(), ..Default::default() }
+}
+
+fn fail(text: impl Into<String>) -> Outcome {
+    Outcome { text: text.into(), is_error: true, ..Default::default() }
+}
+
+fn obj(properties: Value, required: &[&str]) -> Value {
+    json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false })
+}
+
+/// The tool definitions (name, title, description, inputSchema, annotations).
+pub fn tools() -> Vec<Value> {
+    let any = json!({ "type": "object", "additionalProperties": {} });
+    let str_ = json!({ "type": "string" });
+    let tool = |name: &str, title: &str, description: &str, schema: Value, annotations: Option<Value>| {
+        let mut t = Map::new();
+        t.insert("name".into(), json!(name));
+        t.insert("title".into(), json!(title));
+        t.insert("description".into(), json!(description));
+        t.insert("inputSchema".into(), schema);
+        if let Some(a) = annotations {
+            t.insert("annotations".into(), a);
+        }
+        Value::Object(t)
+    };
+    let read_only = || Some(json!({ "readOnlyHint": true }));
+    let destructive = || Some(json!({ "destructiveHint": true }));
+    vec![
+        tool("get_guide", "디자인 파일 형식 안내", "Returns the Michelangelo design format guide (layers, stacks, components, variants, breakpoints, interactions). Read it before editing.", obj(json!({}), &[]), read_only()),
+        tool(
+            "get_outline",
+            "레이어 구조 보기",
+            "Lists layers as an indented tree, grouped by canvas page when the document has pages: id, type, name, text, position and size, and tags for components, instances, stacks, and breakpoints. Use it to find ids.",
+            obj(json!({ "maxDepth": { "type": "integer", "minimum": 1, "description": "How many levels to show; default all" } }), &[]),
+            read_only(),
+        ),
+        tool(
+            "get_layers",
+            "레이어 JSON 보기",
+            "Returns the full JSON of the given layers (including children) or of any object with that id, such as a breakpoint or variant. Omit ids for the whole document.",
+            obj(json!({ "ids": { "type": "array", "items": str_ } }), &[]),
+            read_only(),
+        ),
+        tool(
+            "add_layers",
+            "레이어 추가",
+            "Adds layers (with any children) to a frame, or to the canvas when parentId is null. Layers follow the guide format; missing ids are generated. Returns the new ids.",
+            obj(
+                json!({
+                    "parentId": { "type": ["string", "null"], "description": "Frame to add into, or null for a new top-level frame/page" },
+                    "index": { "type": "integer", "minimum": 0, "description": "Position among the parent's children; default last (on top)" },
+                    "layers": { "type": "array", "items": any },
+                }),
+                &["parentId", "layers"],
+            ),
+            None,
+        ),
+        tool(
+            "update_layer",
+            "레이어 수정",
+            "Changes fields of a layer, or of any object with that id such as a breakpoint or variant. `style` is merged key by key; a null value removes a field or style key.",
+            obj(json!({ "id": str_, "changes": any }), &["id", "changes"]),
+            None,
+        ),
+        tool(
+            "set_override",
+            "오버라이드 설정",
+            "Sets how one layer looks in a component instance, a breakpoint, or a variant, without changing the shared design. target is the instance, breakpoint, or variant id; layerId is the layer inside it (for a layer inside an instance at a breakpoint, use \"<instance id>::<layer id>\"). Null values remove that override field; pass reset: true to drop the layer's override entirely.",
+            obj(json!({ "target": str_, "layerId": str_, "override": any, "reset": { "type": "boolean" } }), &["target", "layerId"]),
+            None,
+        ),
+        tool(
+            "move_layer",
+            "레이어 이동",
+            "Moves a layer into another frame (or to the canvas with null) at the given index.",
+            obj(json!({ "id": str_, "parentId": { "type": ["string", "null"] }, "index": { "type": "integer", "minimum": 0 } }), &["id", "parentId"]),
+            None,
+        ),
+        tool(
+            "delete_layers",
+            "레이어 삭제",
+            "Deletes layers and their children. The open app can undo it with Cmd+Z.",
+            obj(json!({ "ids": { "type": "array", "items": str_, "minItems": 1 } }), &["ids"]),
+            destructive(),
+        ),
+        tool(
+            "replace_document",
+            "문서 전체 교체",
+            "Replaces the whole design with a new document ({ \"version\": 2, \"nodes\": [...] }). Prefer the smaller tools for edits.",
+            obj(json!({ "document": any }), &["document"]),
+            destructive(),
+        ),
+        tool("validate", "검사", "Checks the design file and lists any problems.", obj(json!({}), &[]), read_only()),
+        tool(
+            "export_html",
+            "HTML 내보내기",
+            "Exports the site (each top-level frame is a page; breakpoints become media queries) to one HTML file and returns its path.",
+            obj(json!({ "path": { "type": "string", "description": "Output file; default <workspace>/site.html" }, "startPage": str_ }), &[]),
+            None,
+        ),
+    ]
+}
+
+/// Checks arguments against the small JSON Schema subset the tools use.
+fn check_args(schema: &Value, value: &Value, at: &str) -> Vec<String> {
+    let types: Vec<&str> = match schema.get("type") {
+        Some(Value::Array(t)) => t.iter().filter_map(Value::as_str).collect(),
+        Some(Value::String(t)) => vec![t.as_str()],
+        _ => vec![],
+    };
+    let kind = match value {
+        Value::Null => "null",
+        Value::Array(_) => "array",
+        Value::Number(_) if js::is_integer(Some(value)) => "integer",
+        Value::Number(_) => "number",
+        Value::String(_) => "string",
+        Value::Bool(_) => "boolean",
+        Value::Object(_) => "object",
+    };
+    if !types.is_empty() && !types.iter().any(|t| *t == kind || (*t == "number" && kind == "integer")) {
+        return vec![format!("{at}: {} 이어야 합니다", types.join(" | "))];
+    }
+    let mut errors = Vec::new();
+    if let (Some(n), Some(min)) = (value.as_f64(), schema.get("minimum").and_then(Value::as_f64)) {
+        if n < min {
+            errors.push(format!("{at}: {} 이상이어야 합니다", js::num(min)));
+        }
+    }
+    if let Value::Array(items) = value {
+        if let Some(min) = schema.get("minItems").and_then(Value::as_f64) {
+            if (items.len() as f64) < min {
+                errors.push(format!("{at}: 항목이 {}개 이상이어야 합니다", js::num(min)));
+            }
+        }
+        if let Some(item_schema) = schema.get("items") {
+            for (i, v) in items.iter().enumerate() {
+                errors.extend(check_args(item_schema, v, &format!("{at}[{i}]")));
+            }
+        }
+    }
+    if let (Value::Object(record), Some(props)) = (value, schema.get("properties").and_then(Value::as_object)) {
+        for key in schema.get("required").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
+            if !record.contains_key(key) {
+                errors.push(format!("{at}.{key}: 필요합니다"));
+            }
+        }
+        for (key, v) in js::entries(record) {
+            match props.get(key) {
+                Some(prop) => errors.extend(check_args(prop, v, &format!("{at}.{key}"))),
+                None if schema.get("additionalProperties") == Some(&Value::Bool(false)) => errors.push(format!("{at}.{key}: 알 수 없는 인자입니다")),
+                None => {}
+            }
+        }
+    }
+    errors
+}
+
+/// `<prefix>-` and eight random base-36 characters, for layers sent without an id.
+fn random_id(prefix: &str) -> String {
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0);
+    let mut x = nanos ^ COUNTER.fetch_add(0x9e37_79b9_7f4a_7c15, Ordering::Relaxed) ^ u64::from(std::process::id());
+    let mut out = format!("{prefix}-");
+    for _ in 0..8 {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        out.push(char::from_digit((x % 36) as u32, 36).unwrap_or('0'));
+    }
+    out
+}
+
+/// Gives every layer without an id a fresh one, so agents can send layers without inventing ids.
+fn with_ids(node: &Value) -> Value {
+    let Some(map) = node.as_object() else { return node.clone() };
+    let mut out = map.clone();
+    if !js::truthy(map.get("id")) {
+        out.insert("id".into(), json!(random_id(&js::string(Some(js::nullish(map.get("type")).unwrap_or(&json!("layer")))))));
+    }
+    if let Some(children) = map.get("children") {
+        match children.as_array() {
+            Some(list) => {
+                out.insert("children".into(), Value::Array(list.iter().map(with_ids).collect()));
+            }
+            None if children.is_null() => {
+                out.shift_remove("children");
+            }
+            None => {}
+        }
+    }
+    Value::Object(out)
+}
+
+/// Entries of an object (an array counts, keyed by index), in JavaScript order.
+fn entries_of(v: &Value) -> Vec<(String, Value)> {
+    match v {
+        Value::Object(m) => js::entries(m).into_iter().map(|(k, v)| (k.clone(), v.clone())).collect(),
+        Value::Array(a) => a.iter().enumerate().map(|(i, v)| (i.to_string(), v.clone())).collect(),
+        _ => vec![],
+    }
+}
+
+/// Merges `changes` into `target`; `null` removes a key, and `style` is merged key by key.
+fn merge(target: &mut Map<String, Value>, changes: &Value) {
+    for (key, value) in entries_of(changes) {
+        if key == "id" {
+            continue;
+        }
+        if value.is_null() {
+            target.shift_remove(&key);
+        } else if key == "style" && (value.is_object() || value.is_array()) {
+            let mut style = target.get("style").and_then(Value::as_object).cloned().unwrap_or_default();
+            for (k, v) in entries_of(&value) {
+                if v.is_null() {
+                    style.shift_remove(&k);
+                } else {
+                    style.insert(k, v);
+                }
+            }
+            target.insert("style".into(), Value::Object(style));
+        } else {
+            target.insert(key, value);
+        }
+    }
+}
+
+fn outline(nodes: &[&Value], depth: usize, max_depth: f64) -> Vec<String> {
+    let mut out = Vec::new();
+    for n in nodes {
+        let get = |k: &str| n.get(k);
+        let mut tags: Vec<String> = Vec::new();
+        if js::truthy(get("component")) {
+            tags.push("component".into());
+        }
+        if get("type").is_some_and(|t| t == "instance") {
+            tags.push(format!("instance of {}", js::string(get("componentId"))));
+        }
+        if js::truthy(get("layout")) {
+            tags.push(format!("stack {}", js::string(get("layout").and_then(|l| l.get("direction")))));
+        }
+        if js::truthy(get("hidden")) {
+            tags.push("hidden".into());
+        }
+        if let Some(bps) = get("breakpoints").and_then(Value::as_array).filter(|b| !b.is_empty()) {
+            let list: Vec<String> =
+                bps.iter().map(|b| format!("{} {} {}", js::string(b.get("id")), js::string(b.get("name")), js::string(b.get("width")))).collect();
+            tags.push(format!("breakpoints: {}", list.join(", ")));
+        }
+        let text = match get("text").and_then(Value::as_str) {
+            Some(t) if get("type").is_some_and(|k| k == "text") && !t.is_empty() => format!(" \"{}\"", js::slice_utf16(t, 40)),
+            _ => String::new(),
+        };
+        let name = js::nullish(get("name")).map(|v| js::string(Some(v))).unwrap_or_default();
+        let tags = if tags.is_empty() { String::new() } else { format!("  [{}]", tags.join("; ")) };
+        out.push(format!(
+            "{}{}  {}  {name}{text}  ({}, {}, {}×{}){tags}",
+            "  ".repeat(depth),
+            js::string(get("id")),
+            js::string(get("type")),
+            js::string(get("x")),
+            js::string(get("y")),
+            js::string(get("width")),
+            js::string(get("height"))
+        ));
+        if ((depth + 1) as f64) < max_depth && js::truthy(get("children")) {
+            if let Some(children) = get("children").and_then(Value::as_array) {
+                out.extend(outline(&children.iter().collect::<Vec<_>>(), depth + 1, max_depth));
+            }
+        }
+    }
+    out
+}
+
+/// Adds what `validate` would warn about, so an agent sees it right after an edit.
+fn with_warnings(text: &str, doc: &Value) -> String {
+    let warnings = doc_warnings(doc);
+    if warnings.is_empty() {
+        text.to_string()
+    } else {
+        format!("{text}\n경고 {}개:\n{}", warnings.len(), warnings.join("\n"))
+    }
+}
+
+/// Applies a change to a copy of the design and returns the new file text only if the result is valid.
+fn mutate(doc: Option<&Value>, errors: &[String], change: impl FnOnce(&mut Value) -> Result<String, String>) -> Outcome {
+    let Some(doc) = doc else { return fail(format!("현재 파일이 올바르지 않아 수정하지 않았습니다:\n{}", errors.join("\n"))) };
+    let mut next = doc.clone();
+    let message = match change(&mut next) {
+        Ok(m) => m,
+        Err(e) => return fail(e),
+    };
+    let text = js::file_text(&next);
+    let checked = parse_doc(&text);
+    match checked.doc {
+        None => fail(format!("저장하지 않았습니다. 결과가 올바르지 않습니다:\n{}", checked.errors.join("\n"))),
+        Some(valid) => Outcome { text: with_warnings(&message, &valid), write: Some(text), ..Default::default() },
+    }
+}
+
+fn nodes_mut(d: &mut Value) -> &mut Vec<Value> {
+    d.get_mut("nodes").and_then(Value::as_array_mut).expect("a valid document has nodes")
+}
+
+fn is_frame(n: Option<&Value>) -> bool {
+    n.and_then(|n| n.get("type")).is_some_and(|t| t == "frame")
+}
+
+/// Runs one MCP tool against the current contents of design/page.json.
+pub fn run_tool(name: &str, args: &Value, file_text: &str, ctx: &ToolContext) -> Outcome {
+    let defs = tools();
+    let Some(tool) = defs.iter().find(|t| t["name"] == name) else { return fail(format!("알 수 없는 도구: {name}")) };
+    let a = if args.is_null() { json!({}) } else { args.clone() };
+    let bad = check_args(&tool["inputSchema"], &a, "arguments");
+    if !bad.is_empty() {
+        return fail(format!("잘못된 인자입니다:\n{}", bad.join("\n")));
+    }
+    if name == "get_guide" {
+        return ok(ctx.guide);
+    }
+    let parsed = parse_doc(file_text);
+    let doc = parsed.doc.as_ref();
+    let errors = &parsed.errors;
+    let arg_str = |k: &str| a.get(k).and_then(Value::as_str).map(str::to_string);
+    let index = a.get("index").and_then(Value::as_f64).map(|i| i as usize);
+    match name {
+        "get_outline" => {
+            let Some(doc) = doc else { return fail(errors.join("\n")) };
+            let max = js::nullish(a.get("maxDepth")).and_then(Value::as_f64).unwrap_or(f64::INFINITY);
+            let file = format!("file: {}", ctx.design_file);
+            let has_pages = doc.get("pages").and_then(Value::as_array).is_some_and(|p| !p.is_empty());
+            if !has_pages {
+                let nodes: Vec<&Value> = doc["nodes"].as_array().map(|n| n.iter().collect()).unwrap_or_default();
+                return ok(format!("{file}\n{}", outline(&nodes, 0, max).join("\n")));
+            }
+            let mut lines = vec![file];
+            for (id, page_name) in canvas_pages(doc) {
+                lines.push(format!("# page {id} \"{}\"", js::string(Some(&page_name))));
+                lines.extend(outline(&nodes_on_page(doc, &id), 0, max));
+            }
+            ok(lines.join("\n"))
+        }
+        "get_layers" => {
+            let Some(doc) = doc else { return fail(errors.join("\n")) };
+            match a.get("ids").and_then(Value::as_array).filter(|ids| !ids.is_empty()) {
+                None => ok(js::stringify(doc, 2)),
+                Some(ids) => {
+                    let found: Vec<Value> = ids
+                        .iter()
+                        .map(|id| {
+                            let id = id.as_str().unwrap_or_default();
+                            find_by_id(doc, id).cloned().unwrap_or_else(|| json!({ "id": id, "error": "not found" }))
+                        })
+                        .collect();
+                    ok(js::stringify(&Value::Array(found), 2))
+                }
+            }
+        }
+        "add_layers" => {
+            let added: Vec<Value> = a["layers"].as_array().map(|l| l.iter().map(with_ids).collect()).unwrap_or_default();
+            let parent = arg_str("parentId");
+            mutate(doc, errors, |d| {
+                if let Some(p) = parent.as_deref().filter(|p| !p.is_empty()) {
+                    if !is_frame(find_node(nodes_mut(d), p)) {
+                        return Err(format!("frame \"{p}\"을 찾을 수 없습니다"));
+                    }
+                }
+                let ids: Vec<String> = added.iter().map(|n| js::string(n.get("id"))).collect();
+                insert_nodes(nodes_mut(d), parent.as_deref(), added, index);
+                Ok(format!("추가함: {}", ids.join(", ")))
+            })
+        }
+        "update_layer" => {
+            let id = arg_str("id").unwrap_or_default();
+            mutate(doc, errors, |d| {
+                let target = find_by_id_mut(d, &id).ok_or_else(|| format!("\"{id}\"을 찾을 수 없습니다"))?;
+                merge(target, &a["changes"]);
+                Ok(format!("수정함: {id}"))
+            })
+        }
+        "set_override" => {
+            let target_id = arg_str("target").unwrap_or_default();
+            let layer = arg_str("layerId").unwrap_or_default();
+            let reset = js::truthy(a.get("reset"));
+            mutate(doc, errors, |d| {
+                let owner = find_by_id_mut(d, &target_id).ok_or_else(|| format!("\"{target_id}\"을 찾을 수 없습니다"))?;
+                let mut overrides = owner.get("overrides").and_then(Value::as_object).cloned().unwrap_or_default();
+                if reset {
+                    overrides.shift_remove(&layer);
+                } else {
+                    let mut entry = overrides.get(&layer).and_then(Value::as_object).cloned().unwrap_or_default();
+                    merge(&mut entry, js::nullish(a.get("override")).unwrap_or(&json!({})));
+                    overrides.insert(layer.clone(), Value::Object(entry));
+                }
+                owner.insert("overrides".into(), Value::Object(overrides));
+                Ok(format!("{target_id}의 {layer} 오버라이드를 {}함", if reset { "초기화" } else { "설정" }))
+            })
+        }
+        "move_layer" => {
+            let id = arg_str("id").unwrap_or_default();
+            let parent = arg_str("parentId");
+            mutate(doc, errors, |d| {
+                let nodes = nodes_mut(d);
+                if find_node(nodes, &id).is_none() {
+                    return Err(format!("레이어 \"{id}\"을 찾을 수 없습니다"));
+                }
+                let siblings = match parent.as_deref().filter(|p| !p.is_empty()) {
+                    Some(p) => find_node(nodes, p).and_then(|n| n.get("children")).and_then(Value::as_array),
+                    None => Some(&*nodes),
+                };
+                let Some(siblings) = siblings else { return Err(format!("frame \"{}\"을 찾을 수 없습니다", parent.as_deref().unwrap_or("null"))) };
+                let at = index.unwrap_or_else(|| siblings.iter().filter(|n| !n.get("id").is_some_and(|x| x == id.as_str())).count());
+                move_node(nodes, &id, parent.as_deref(), at);
+                Ok(format!("이동함: {id}"))
+            })
+        }
+        "delete_layers" => {
+            let ids: Vec<String> = a["ids"].as_array().map(|l| l.iter().map(|v| js::string(Some(v))).collect()).unwrap_or_default();
+            mutate(doc, errors, |d| {
+                let nodes = nodes_mut(d);
+                let missing: Vec<&str> = ids.iter().filter(|id| find_node(nodes, id).is_none()).map(String::as_str).collect();
+                if !missing.is_empty() {
+                    return Err(format!("찾을 수 없는 레이어: {}", missing.join(", ")));
+                }
+                remove_nodes(nodes, &ids);
+                Ok(format!("삭제함: {}", ids.join(", ")))
+            })
+        }
+        "replace_document" => mutate(doc, errors, |d| {
+            if let (Some(target), Some(new)) = (d.as_object_mut(), a["document"].as_object()) {
+                for (k, v) in js::entries(new) {
+                    target.insert(k.clone(), v.clone());
+                }
+            }
+            Ok("문서를 교체함".into())
+        }),
+        "validate" => match doc {
+            None => fail(errors.join("\n")),
+            Some(doc) => ok(with_warnings("문제 없음", doc)),
+        },
+        "export_html" => {
+            let Some(doc) = doc else { return fail(errors.join("\n")) };
+            let Some(file) = ctx.export_file else { return fail("내보낼 경로가 없습니다") };
+            Outcome {
+                text: format!("내보냄: {file}"),
+                export_html: Some(crate::export::export_html(doc, a.get("startPage").and_then(Value::as_str))),
+                ..Default::default()
+            }
+        }
+        _ => fail(format!("알 수 없는 도구: {name}")),
+    }
+}

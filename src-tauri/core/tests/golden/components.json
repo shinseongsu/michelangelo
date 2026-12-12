@@ -1,0 +1,644 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "home",
+      "type": "frame",
+      "name": "Home",
+      "x": 0,
+      "y": 0,
+      "width": 800,
+      "height": 600,
+      "layout": {
+        "direction": "column",
+        "gap": 12,
+        "padding": 24,
+        "align": "center",
+        "justify": "start"
+      },
+      "style": {
+        "background": "#ffffff"
+      },
+      "children": [
+        {
+          "id": "signup-button",
+          "type": "instance",
+          "componentId": "button",
+          "values": {
+            "Size": "Large"
+          },
+          "x": 0,
+          "y": 0,
+          "width": 140,
+          "height": 44,
+          "widthMode": "hug",
+          "heightMode": "hug",
+          "overrides": {
+            "button-label": {
+              "text": "Sign up"
+            },
+            "button-icon": {
+              "componentId": "icon-star"
+            }
+          }
+        },
+        {
+          "id": "plain-button",
+          "type": "instance",
+          "componentId": "button",
+          "x": 0,
+          "y": 0,
+          "width": 140,
+          "height": 44,
+          "style": {
+            "opacity": 0.9
+          }
+        },
+        {
+          "id": "variant-button",
+          "type": "instance",
+          "componentId": "button",
+          "variant": "button-large-hover",
+          "x": 0,
+          "y": 0,
+          "width": 140,
+          "height": 44
+        },
+        {
+          "id": "close-button",
+          "type": "instance",
+          "componentId": "button",
+          "values": {
+            "Size": "Large",
+            "State": "Hover"
+          },
+          "x": 0,
+          "y": 0,
+          "width": 140,
+          "height": 44
+        },
+        {
+          "id": "about-cta",
+          "type": "instance",
+          "componentId": "cta",
+          "x": 0,
+          "y": 0,
+          "width": 440,
+          "height": 160,
+          "heightMode": "hug",
+          "overrides": {
+            "cta-button": {
+              "values": {
+                "Size": "Small"
+              }
+            },
+            "cta-button::button-icon": {
+              "componentId": "icon-star"
+            },
+            "cta-title": {
+              "style": {
+                "color": "#333333",
+                "fontSize": null
+              }
+            }
+          },
+          "children": [
+            {
+              "id": "about-cta-docs",
+              "type": "instance",
+              "componentId": "button",
+              "slot": "cta-extra",
+              "x": 0,
+              "y": 0,
+              "width": 120,
+              "height": 40,
+              "widthMode": "hug",
+              "heightMode": "hug",
+              "overrides": {
+                "button-label": {
+                  "text": "Read docs"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "acc-1",
+          "type": "instance",
+          "componentId": "accordion",
+          "x": 0,
+          "y": 0,
+          "width": 300,
+          "height": 60
+        },
+        {
+          "id": "acc-2",
+          "type": "instance",
+          "componentId": "accordion",
+          "values": {
+            "State": "Open"
+          },
+          "x": 0,
+          "y": 0,
+          "width": 300,
+          "height": 60,
+          "interactions": [
+            {
+              "on": "tap",
+              "to": {
+                "State": "Closed"
+              },
+              "toggle": false
+            },
+            {
+              "on": "delay",
+              "delay": 2000,
+              "from": {
+                "State": "Closed"
+              },
+              "to": "acc-peek"
+            }
+          ]
+        },
+        {
+          "id": "missing-inst",
+          "type": "instance",
+          "componentId": "nope",
+          "x": 0,
+          "y": 0,
+          "width": 50,
+          "height": 50
+        },
+        {
+          "id": "loop-inst",
+          "type": "instance",
+          "componentId": "loopy",
+          "x": 0,
+          "y": 0,
+          "width": 50,
+          "height": 50
+        }
+      ]
+    },
+    {
+      "id": "icon-arrow",
+      "type": "frame",
+      "name": "Arrow",
+      "component": true,
+      "x": 0,
+      "y": 900,
+      "width": 20,
+      "height": 20,
+      "style": {
+        "background": "#111111"
+      }
+    },
+    {
+      "id": "icon-star",
+      "type": "frame",
+      "name": "Star",
+      "component": true,
+      "x": 40,
+      "y": 900,
+      "width": 20,
+      "height": 20,
+      "style": {
+        "background": "#ffcc00",
+        "borderRadius": 4
+      }
+    },
+    {
+      "id": "loopy",
+      "type": "frame",
+      "name": "Loopy",
+      "component": true,
+      "x": 80,
+      "y": 900,
+      "width": 20,
+      "height": 20,
+      "children": [
+        {
+          "id": "loopy-self",
+          "type": "instance",
+          "componentId": "loopy",
+          "x": 0,
+          "y": 0,
+          "width": 10,
+          "height": 10
+        }
+      ]
+    },
+    {
+      "id": "button",
+      "type": "frame",
+      "name": "Pill",
+      "component": true,
+      "x": 0,
+      "y": 1000,
+      "width": 140,
+      "height": 44,
+      "widthMode": "hug",
+      "heightMode": "hug",
+      "style": {
+        "background": "#ffffff",
+        "borderRadius": 999
+      },
+      "layout": {
+        "direction": "row",
+        "gap": 8,
+        "padding": 12,
+        "align": "center",
+        "justify": "center"
+      },
+      "description": "Pill button",
+      "values": {
+        "Size": "Small",
+        "State": "Default"
+      },
+      "hoverVariant": {
+        "State": "Hover"
+      },
+      "transition": {
+        "type": "spring",
+        "duration": 400,
+        "bounce": 0.3
+      },
+      "props": [
+        {
+          "id": "button-prop-size",
+          "name": "Size",
+          "type": "variant",
+          "values": [
+            "Small",
+            "Large"
+          ]
+        },
+        {
+          "id": "button-prop-state",
+          "name": "State",
+          "type": "variant",
+          "values": [
+            "Default",
+            "Hover"
+          ]
+        },
+        {
+          "id": "button-prop-label",
+          "name": "Label",
+          "type": "text",
+          "layer": "button-label"
+        },
+        {
+          "id": "button-prop-icon",
+          "name": "Icon",
+          "type": "swap",
+          "layer": "button-icon",
+          "preferred": [
+            "icon-arrow",
+            "icon-star"
+          ]
+        },
+        {
+          "id": "button-prop-show-icon",
+          "name": "Show icon",
+          "type": "boolean",
+          "layer": "button-icon"
+        }
+      ],
+      "variants": [
+        {
+          "id": "button-large",
+          "values": {
+            "Size": "Large",
+            "State": "Default"
+          },
+          "overrides": {
+            "button-label": {
+              "style": {
+                "fontSize": 18
+              }
+            }
+          }
+        },
+        {
+          "id": "button-small-hover",
+          "values": {
+            "Size": "Small",
+            "State": "Hover"
+          },
+          "overrides": {
+            "button": {
+              "style": {
+                "background": "#c7d2fe"
+              }
+            },
+            "button-label": {
+              "text": "Hovered!"
+            }
+          }
+        },
+        {
+          "id": "button-large-hover",
+          "values": {
+            "Size": "Large",
+            "State": "Hover"
+          },
+          "overrides": {
+            "button": {
+              "style": {
+                "background": "#c7d2fe"
+              }
+            },
+            "button-label": {
+              "style": {
+                "fontSize": 18
+              }
+            }
+          }
+        }
+      ],
+      "children": [
+        {
+          "id": "button-label",
+          "type": "text",
+          "name": "Label",
+          "x": 0,
+          "y": 0,
+          "width": 80,
+          "height": 20,
+          "widthMode": "hug",
+          "heightMode": "hug",
+          "text": "Get started",
+          "style": {
+            "fontSize": 14,
+            "fontWeight": 600,
+            "color": "#111"
+          }
+        },
+        {
+          "id": "button-icon",
+          "type": "instance",
+          "componentId": "icon-arrow",
+          "name": "Icon",
+          "x": 0,
+          "y": 0,
+          "width": 20,
+          "height": 20,
+          "hover": {
+            "scale": 1.1
+          }
+        }
+      ]
+    },
+    {
+      "id": "cta",
+      "type": "frame",
+      "name": "CTA",
+      "component": true,
+      "x": 300,
+      "y": 1000,
+      "width": 440,
+      "height": 160,
+      "heightMode": "hug",
+      "layout": {
+        "direction": "column",
+        "gap": 12,
+        "padding": 20,
+        "align": "start",
+        "justify": "start"
+      },
+      "props": [
+        {
+          "id": "cta-slot",
+          "name": "Extra",
+          "type": "slot",
+          "layer": "cta-extra"
+        }
+      ],
+      "children": [
+        {
+          "id": "cta-title",
+          "type": "text",
+          "x": 0,
+          "y": 0,
+          "width": 400,
+          "height": 30,
+          "text": "Ready?",
+          "style": {
+            "fontSize": 24
+          }
+        },
+        {
+          "id": "cta-button",
+          "type": "instance",
+          "componentId": "button",
+          "expose": true,
+          "x": 0,
+          "y": 0,
+          "width": 140,
+          "height": 44
+        },
+        {
+          "id": "cta-extra",
+          "type": "frame",
+          "x": 0,
+          "y": 0,
+          "width": 400,
+          "height": 40,
+          "layout": {
+            "direction": "row",
+            "gap": 8,
+            "padding": 0,
+            "align": "start",
+            "justify": "start"
+          },
+          "children": [
+            {
+              "id": "cta-extra-default",
+              "type": "text",
+              "x": 0,
+              "y": 0,
+              "width": 100,
+              "height": 20,
+              "text": "Default slot"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "accordion",
+      "type": "frame",
+      "name": "Accordion",
+      "component": true,
+      "x": 800,
+      "y": 1000,
+      "width": 300,
+      "height": 60,
+      "props": [
+        {
+          "id": "acc-state",
+          "name": "State",
+          "type": "variant",
+          "values": [
+            "Closed",
+            "Open",
+            "Peek"
+          ]
+        }
+      ],
+      "transition": {
+        "type": "ease",
+        "ease": "easeInOut",
+        "duration": 250
+      },
+      "interactions": [
+        {
+          "on": "tap",
+          "to": {
+            "State": "Open"
+          }
+        },
+        {
+          "on": "mouseEnter",
+          "from": {
+            "State": "Closed"
+          },
+          "to": {
+            "State": "Peek"
+          }
+        },
+        {
+          "on": "mouseLeave",
+          "from": "acc-peek",
+          "to": {
+            "State": "Closed"
+          }
+        },
+        {
+          "on": "scroll",
+          "offset": 300,
+          "to": {
+            "State": "Open"
+          },
+          "transition": {
+            "type": "instant"
+          }
+        },
+        {
+          "on": "tap",
+          "overlay": "signup-modal"
+        },
+        {
+          "on": "inView",
+          "to": {
+            "State": "Peek"
+          },
+          "replay": true
+        }
+      ],
+      "variants": [
+        {
+          "id": "acc-open",
+          "values": {
+            "State": "Open"
+          },
+          "overrides": {
+            "accordion": {
+              "height": 200,
+              "style": {
+                "background": "#eeeeee"
+              }
+            },
+            "acc-body": {
+              "hidden": false
+            },
+            "acc-title": {
+              "text": "Close me"
+            }
+          }
+        },
+        {
+          "id": "acc-peek",
+          "values": {
+            "State": "Peek"
+          },
+          "overrides": {
+            "accordion": {
+              "height": 90
+            }
+          }
+        }
+      ],
+      "children": [
+        {
+          "id": "acc-title",
+          "type": "text",
+          "x": 10,
+          "y": 10,
+          "width": 200,
+          "height": 20,
+          "text": "Open me"
+        },
+        {
+          "id": "acc-body",
+          "type": "rectangle",
+          "x": 10,
+          "y": 40,
+          "width": 280,
+          "height": 100,
+          "hidden": true,
+          "style": {
+            "background": "#ddd"
+          }
+        }
+      ]
+    },
+    {
+      "id": "signup-modal",
+      "type": "frame",
+      "x": 3000,
+      "y": 0,
+      "width": 420,
+      "height": 300,
+      "overlay": {
+        "placement": "bottom",
+        "backdrop": "rgba(0,0,0,0.6)",
+        "closeOnBackdrop": false
+      },
+      "appear": {
+        "trigger": "load",
+        "preset": "scale",
+        "transition": {
+          "type": "spring",
+          "duration": 300,
+          "bounce": 0.2
+        }
+      },
+      "children": [
+        {
+          "id": "signup-close",
+          "type": "text",
+          "text": "Close <x> & \"q\"",
+          "link": {
+            "close": true
+          },
+          "x": 0,
+          "y": 0,
+          "width": 60,
+          "height": 20
+        }
+      ]
+    },
+    {
+      "id": "hidden-overlay",
+      "type": "frame",
+      "x": 3600,
+      "y": 0,
+      "width": 100,
+      "height": 100,
+      "overlay": true,
+      "hidden": true
+    }
+  ]
+}

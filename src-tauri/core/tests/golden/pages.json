@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "pages": [
+    {
+      "id": "page-a",
+      "name": "A"
+    },
+    {
+      "id": "page-b",
+      "name": "B"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "a1",
+      "type": "frame",
+      "page": "page-b",
+      "x": 0,
+      "y": 0,
+      "width": 10,
+      "height": 10,
+      "children": [
+        {
+          "id": "a1-t",
+          "type": "text",
+          "text": "A very long text that is longer than forty characters for sure",
+          "x": 0,
+          "y": 0,
+          "width": 10,
+          "height": 10
+        }
+      ]
+    },
+    {
+      "id": "a2",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "width": 10,
+      "height": 10
+    }
+  ]
+}

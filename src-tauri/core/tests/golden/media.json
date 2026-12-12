@@ -1,0 +1,126 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "media-page",
+      "type": "frame",
+      "x": 0,
+      "y": 0,
+      "width": 800,
+      "height": 1200,
+      "children": [
+        {
+          "id": "img-1",
+          "type": "image",
+          "name": "Photo \"1\"",
+          "src": "data:image/png;base64,iVBORw0KGgo=",
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 100
+        },
+        {
+          "id": "img-2",
+          "type": "image",
+          "src": "data:image/png;base64,iVBORw0KGgo=",
+          "x": 0,
+          "y": 100,
+          "width": 100,
+          "height": 100
+        },
+        {
+          "id": "img-3",
+          "type": "image",
+          "src": "https://example.com/a.png",
+          "x": 0,
+          "y": 200,
+          "width": 100,
+          "height": 100
+        },
+        {
+          "id": "img-4",
+          "type": "image",
+          "src": "ftp://bad",
+          "x": 0,
+          "y": 300,
+          "width": 100,
+          "height": 100
+        },
+        {
+          "id": "vid-1",
+          "type": "video",
+          "src": " https://example.com/hero.mp4 ",
+          "media": {
+            "poster": "https://example.com/hero.jpg",
+            "controls": true,
+            "loop": false,
+            "speed": 1.5,
+            "fit": "contain"
+          },
+          "x": 0,
+          "y": 400,
+          "width": 640,
+          "height": 360
+        },
+        {
+          "id": "vid-2",
+          "type": "video",
+          "src": "data:video/mp4;base64,AAAA</script>",
+          "x": 0,
+          "y": 800,
+          "width": 64,
+          "height": 36,
+          "media": {
+            "poster": "javascript:x"
+          }
+        },
+        {
+          "id": "lot-1",
+          "type": "lottie",
+          "src": "https://example.com/spinner.json",
+          "media": {
+            "speed": 2,
+            "fit": "cover",
+            "autoplay": false
+          },
+          "x": 0,
+          "y": 900,
+          "width": 200,
+          "height": 200
+        },
+        {
+          "id": "lot-2",
+          "type": "lottie",
+          "src": "data:application/json;base64,e30=",
+          "x": 200,
+          "y": 900,
+          "width": 200,
+          "height": 200
+        },
+        {
+          "id": "riv-1",
+          "type": "rive",
+          "src": "https://example.com/car.riv",
+          "media": {
+            "stateMachine": " State Machine 1 ",
+            "artboard": "Main",
+            "animation": "",
+            "fit": "fill"
+          },
+          "x": 400,
+          "y": 900,
+          "width": 400,
+          "height": 300
+        },
+        {
+          "id": "riv-2",
+          "type": "rive",
+          "x": 400,
+          "y": 900,
+          "width": 40,
+          "height": 30
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "shared", "mcp"]
+members = [".", "shared", "mcp", "core"]
 resolver = "2"
 
 [workspace.lints.rust]

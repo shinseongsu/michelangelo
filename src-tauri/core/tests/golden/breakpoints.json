@@ -1,0 +1,136 @@
+{
+  "version": 2,
+  "nodes": [
+    {
+      "id": "home",
+      "type": "frame",
+      "name": "Home",
+      "x": 0,
+      "y": 0,
+      "width": 1200,
+      "height": 800,
+      "layout": {
+        "direction": "row",
+        "gap": 24,
+        "padding": 32,
+        "paddingTop": 48,
+        "align": "start",
+        "justify": "between",
+        "wrap": true,
+        "rowGap": 16
+      },
+      "breakpoints": [
+        {
+          "id": "home-phone",
+          "name": "Phone",
+          "width": 390,
+          "overrides": {
+            "home": {
+              "layout": {
+                "direction": "column",
+                "gap": 12,
+                "padding": 16,
+                "align": "start",
+                "justify": "start"
+              },
+              "style": {
+                "background": "#f5f5f5"
+              }
+            },
+            "card-1": {
+              "hidden": true
+            },
+            "home-cta::button-label": {
+              "style": {
+                "fontSize": 12
+              }
+            }
+          }
+        },
+        {
+          "id": "home-tablet",
+          "name": "Tablet",
+          "width": 810,
+          "overrides": {
+            "card-2": {
+              "widthMode": "fill",
+              "width": 300
+            },
+            "home": {
+              "layout": null
+            }
+          }
+        },
+        {
+          "id": "home-small",
+          "name": "Small",
+          "width": 600
+        }
+      ],
+      "children": [
+        {
+          "id": "card-1",
+          "type": "rectangle",
+          "x": 0,
+          "y": 0,
+          "width": 300,
+          "height": 200,
+          "widthMode": "fill",
+          "style": {
+            "background": "#eee",
+            "borderRadius": 12
+          }
+        },
+        {
+          "id": "card-2",
+          "type": "rectangle",
+          "x": 0,
+          "y": 0,
+          "width": 300,
+          "height": 200,
+          "heightMode": "fill"
+        },
+        {
+          "id": "card-3",
+          "type": "text",
+          "x": 0,
+          "y": 0,
+          "width": 300,
+          "height": 200,
+          "widthMode": "hug",
+          "heightMode": "hug",
+          "text": "Hug"
+        },
+        {
+          "id": "home-cta",
+          "type": "instance",
+          "componentId": "btn",
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 40
+        }
+      ]
+    },
+    {
+      "id": "btn",
+      "type": "frame",
+      "component": true,
+      "x": 0,
+      "y": 1000,
+      "width": 100,
+      "height": 40,
+      "children": [
+        {
+          "id": "button-label",
+          "type": "text",
+          "x": 0,
+          "y": 0,
+          "width": 100,
+          "height": 40,
+          "text": "Go"
+        }
+      ]
+    }
+  ]
+}
