@@ -1,4 +1,4 @@
-import { memo, Profiler, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, Profiler, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas } from './Canvas';
 import type { Tool, Viewport } from './Canvas';
 import { detachAll } from './ComponentPanel';
@@ -33,10 +33,13 @@ import { NotesPanel } from './NotesPanel';
 import { notesOf } from './notes';
 import type { Note } from './notes';
 import { SystemPanel } from './SystemPanel';
+import { HistoryPanel } from './HistoryPanel';
+import { historyAvailable } from './history';
 import type { SystemTab } from './SystemPanel';
 import { transport } from './transport';
 import { useDesignDoc } from './useDesignDoc';
 import { tokenVariables } from './tokens';
+import { reviewStates } from './review';
 import { isDesktop, workspace } from './workspace';
 import { captureFrame, coverFrame } from './cover';
 import { benchRequested, benchRunning, lastInput, onRender, runBench } from './perf';
@@ -88,7 +91,8 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   const [checkTab, setCheckTab] = useState<CheckTab>('text');
   const [checkAction, setCheckAction] = useState<'reveal' | 'preview' | undefined>();
   // 메모 and 디자인 시스템 panels share the place of the 점검 panel; one is open at a time.
-  const [side, setSide] = useState<'notes' | 'system' | null>(null);
+  const [side, setSide] = useState<'notes' | 'system' | 'history' | null>(null);
+  const [historyStart, setHistoryStart] = useState<{ version?: string; frame?: string }>({});
   const [systemTab, setSystemTab] = useState<SystemTab>('tokens');
   const [systemStart, setSystemStart] = useState<string | undefined>();
   const [noteFocus, setNoteFocus] = useState<string | null>(null);
@@ -142,12 +146,14 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   // Design values are CSS variables on the page root, so the canvas, thumbnails, and captures all resolve them.
   const tokens = doc?.tokens;
   const theme = doc?.theme;
+  const tokenCollections = doc?.tokenCollections;
+  const modes = doc?.modes;
   useEffect(() => {
-    const vars = tokenVariables({ tokens, theme });
+    const vars = tokenVariables({ tokens, theme, tokenCollections, modes });
     const root = document.documentElement.style;
     for (const [k, v] of Object.entries(vars)) root.setProperty(k, v);
     return () => Object.keys(vars).forEach((k) => root.removeProperty(k));
-  }, [tokens, theme]);
+  }, [tokens, theme, tokenCollections, modes]);
 
   // A layer added to the canvas while another page is open belongs to that page.
   const knownTop = useRef<Set<string> | null>(null);
@@ -177,7 +183,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     const widths = [{ label: '기본', width: '100%' }, ...(page?.breakpoints ?? []).map((b) => ({ label: `${b.name} ${b.width}`, width: `${b.width}px` }))];
     try {
       // The Rust core makes the site, the same one "내보내기" writes.
-      setPreview({ html: await transport.exportHtml(current, page?.id), width: '100%', widths });
+      setPreview({ html: await transport.exportHtml(current, page?.id, true), width: '100%', widths });
     } catch (e) {
       setNotice(`미리보기를 만들지 못했습니다: ${String(e)}`);
     }
@@ -443,7 +449,8 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     });
   }, [doc]);
   // MICHELANGELO_OPEN (or ?open= in the browser) opens the 메모 or 디자인 시스템 panel once, for scripted screenshots:
-  // `notes`, `notes:<note id>`, `system:<tokens|components|unused>[:<token or component id>]`, or `layer:<layer id>[:<zoom>]`.
+  // `notes`, `notes:<note id>`, `system:<tokens|components|unused>[:<token or component id>]`, `layer:<layer id>[:<zoom>]`,
+  // `history[:<version id>[:<frame id>]]`, or `code:<layer id>` (opens its React code).
   const openStarted = useRef(false);
   useEffect(() => {
     if (!doc || openStarted.current) return;
@@ -457,6 +464,12 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
         if (note) revealNote(note);
       } else if (panel === 'layer' && a) {
         reveal({ nodeId: a, zoom: Number(b) || undefined });
+      } else if (panel === 'history') {
+        setHistoryStart({ version: a || undefined, frame: b || undefined });
+        setSide('history');
+      } else if (panel === 'code' && a) {
+        reveal({ nodeId: a, zoom: Number(b) || undefined });
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent('michelangelo:code', { detail: a })), 600);
       } else if (panel === 'system' && ['tokens', 'components', 'unused'].includes(a)) {
         setSystemTab(a as SystemTab);
         setSystemStart(b || undefined);
@@ -508,6 +521,9 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
     [doc, store, currentPage, switchPage, selectedTop],
   );
   const canvasDoc = useMemo(() => (doc && textCheck ? stressDoc(doc, textCheck) : doc), [doc, textCheck]);
+  // Reviewed frames hash their content; that waits for a quiet moment so it never slows an edit down.
+  const reviewDoc = useDeferredValue(doc);
+  const review = useMemo(() => (reviewDoc?.nodes.some((n) => n.status === 'ready') ? reviewStates(reviewDoc) : undefined), [reviewDoc]);
 
   /**
    * Shows a layer a check points at: its canvas page, its breakpoint or variant, selected, and in the
@@ -638,6 +654,21 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
             <Icon name="note" size={14} />
             메모{openNotes > 0 && <span className="count-badge">{openNotes}</span>}
           </button>
+          {historyAvailable() && (
+            <button
+              className={`ghost ${side === 'history' ? 'on' : ''}`}
+              aria-pressed={side === 'history'}
+              title="버전 기록: 저장한 버전과 비교하고 되돌려요"
+              onClick={() => {
+                setTextCheck(null);
+                setHistoryStart({});
+                setSide(side === 'history' ? null : 'history');
+              }}
+            >
+              <Icon name="history" size={14} />
+              기록
+            </button>
+          )}
           <button
             className={`ghost ${side === 'system' ? 'on' : ''}`}
             aria-pressed={side === 'system'}
@@ -730,6 +761,7 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
                 setPickedSet={setPickedSet}
                 visible={visible}
                 cull={!(textCheck && checkTab === 'text') && !motion}
+                review={review}
               />
             </Profiler>
           )}
@@ -781,6 +813,17 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
               currentPage={currentPage}
               startWith={systemStart}
               onCommit={(next) => store.commit(next)}
+              onReveal={reveal}
+              onNotice={setNotice}
+              onClose={() => setSide(null)}
+            />
+          )}
+          {doc && !textCheck && side === 'history' && (
+            <HistoryPanel
+              doc={doc}
+              store={store}
+              startWith={historyStart.version}
+              startFrame={historyStart.frame}
               onReveal={reveal}
               onNotice={setNotice}
               onClose={() => setSide(null)}

@@ -24,6 +24,9 @@ import {
 } from './resolve';
 import type { Store } from './useDesignDoc';
 import { styleColor, styleNumber, tokenRef } from './tokens';
+import { LetterSpacingField } from './LetterSpacingField';
+import { CodeButton, CodeSection } from './CodePanel';
+import { ReviewSection } from './ReviewSection';
 import { TokenPick, TokensSection } from './TokensPanel';
 import { LayoutExtras } from './LayoutSection';
 import type { LayoutChange } from './LayoutSection';
@@ -84,7 +87,8 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
   const parent = node ? findPath(view, node.id)?.at(-2) : undefined;
   const inFlow = Boolean(parent?.layout);
   const rawNode = node && !isComposite(node.id) ? findNode(doc.nodes, node.id) : undefined;
-  const isPage = Boolean(node && doc.nodes.some((n) => n.id === node.id && n.type === 'frame') && !node.component);
+  // Generated frames (token palette, spec sheets) are drawn on the canvas but are not site pages, so they have no breakpoints.
+  const isPage = Boolean(node && doc.nodes.some((n) => n.id === node.id && n.type === 'frame' && !n.generated) && !node.component);
   const pageId = node ? findPath(view, node.id)?.[0].id : undefined;
   const page = pageId ? doc.nodes.find((n) => n.id === pageId) : undefined;
   const active = findContext(doc.nodes, context);
@@ -240,7 +244,9 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
       {node && tab === 'design' && (
         <div>
           {node.component && main && <MainSection ctx={ctx} main={main} node={node} />}
+          {node.component && main && <CodeSection main={main} store={store} />}
           {isInstance && rawNode && <InstanceSection ctx={ctx} raw={rawNode} main={main} />}
+          {isPage && rawNode && rawNode.type === 'frame' && <ReviewSection frame={rawNode} store={store} />}
           {!node.component && !isInstance && rawNode && rawNode.type !== 'instance' && !isPage && (
             <Section title="컴포넌트">
               <button className="wide-btn" onClick={() => replaceSelection(createComponent(store.get(), node.id))}>
@@ -318,7 +324,7 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
               </button>
             ))}
           </div>
-          <Section title="위치">
+          <Section title="위치" action={!node.component ? <CodeButton nodeId={rawNode?.id ?? node.id.split('::')[0]} store={store} /> : undefined}>
             <div className="row">
               <NumberField label="X" value={node.x} onChange={(x) => patch({ x })} />
               <NumberField label="Y" value={node.y} onChange={(y) => patch({ y })} />
@@ -460,7 +466,7 @@ export function DesignPanel({ doc, store, selection, zoom, context, setContext, 
               </div>
               <div className="row">
                 <NumberField label="행간" value={Number(style.lineHeight ?? 1.2)} min={0.5} step={0.05} onChange={(v) => setStyle('lineHeight', v)} />
-                <NumberField label="자간" value={Number(style.letterSpacing ?? 0)} step={0.1} onChange={(v) => setStyle('letterSpacing', v)} />
+                <LetterSpacingField value={style.letterSpacing} onChange={(v) => setStyle('letterSpacing', v)} />
               </div>
               <div className="segmented wide">
                 {(['left', 'center', 'right'] as const).map((a) => (

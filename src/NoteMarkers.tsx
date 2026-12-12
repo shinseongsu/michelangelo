@@ -28,7 +28,7 @@ export function NoteMarkers({ doc, viewport, currentPage, onPick }: Props) {
 
   useLayoutEffect(() => {
     if (!open.length) {
-      setSpots([]);
+      setSpots((s) => (s.length ? [] : s));
       return;
     }
     // Wait a frame so the canvas has drawn the layers at this zoom.

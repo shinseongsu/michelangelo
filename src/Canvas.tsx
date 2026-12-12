@@ -1,6 +1,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { findNode, findPath, insertNodes, moveNode, newId, parentOf } from './doc';
+import type { ReviewState } from './review';
 import type { DesignDoc, DesignNode, NodeType } from './doc';
 import { nodeElement } from './dom';
 import { canvasMoved } from './canvasActivity';
@@ -246,6 +247,8 @@ interface Props {
    * every layer from the canvas DOM (문구 점검, motion export).
    */
   cull?: boolean;
+  /** Reviewed top-level frames: `ready` (검토 완료) or `changed` (변경됨) since. */
+  review?: Map<string, ReviewState>;
 }
 
 /**
@@ -291,6 +294,7 @@ export function Canvas({
   setPickedSet,
   visible,
   cull = true,
+  review,
 }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<HTMLDivElement>(null);
@@ -962,6 +966,14 @@ export function Canvas({
             onPointerEnter={() => setHoverId(id)}
           >
             {name}
+            {bp === null && review?.get(id) && (
+              <span
+                className={`review-badge ${review.get(id)}`}
+                title={review.get(id) === 'ready' ? '사람이 검토를 마친 프레임' : '검토를 마친 뒤 바뀐 프레임'}
+              >
+                {review.get(id) === 'ready' ? '검토 완료' : '변경됨'}
+              </span>
+            )}
           </div>
         ))}
         {overlay.hover && <div className="hover-box" style={toScreen(overlay.hover)} />}

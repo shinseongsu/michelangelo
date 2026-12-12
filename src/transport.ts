@@ -21,7 +21,7 @@ interface DesignTransport {
   load(): Promise<LoadResult>;
   save(doc: DesignDoc): Promise<{ errors: string[] }>;
   /** The exported site for the preview, made by the Rust core. */
-  exportHtml(doc: DesignDoc, startPage?: string): Promise<string>;
+  exportHtml(doc: DesignDoc, startPage?: string, preview?: boolean): Promise<string>;
   /** Exports the site to an HTML file; no path when the person cancels. */
   exportSite(doc: DesignDoc): Promise<{ path?: string }>;
   /** Asks where to save a file (Lottie JSON, video, GIF) and writes it; no path when the person cancels. */
@@ -144,7 +144,8 @@ const tauri: DesignTransport = {
       return { errors: [String(e)] };
     }
   },
-  exportHtml: (doc, startPage) => invoke<string>('design_export_html', { doc, startPage }),
+  // The preview keeps the token modes picked in the editor even when a mode's media query matches.
+  exportHtml: (doc, startPage, preview) => invoke<string>('design_export_html', { doc, startPage, forceModes: Boolean(preview) }),
   async exportSite(doc) {
     try {
       const { path } = await invoke<{ path: string | null }>('design_export', { doc });

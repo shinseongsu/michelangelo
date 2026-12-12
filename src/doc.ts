@@ -1,5 +1,5 @@
 import type { APPEAR_PRESETS, APPEAR_TRIGGERS, INTERACTION_TRIGGERS, PAGE_TRANSITIONS } from './motion';
-import type { Theme, Token } from './tokens';
+import type { Theme, Token, TokenCollection } from './tokens';
 
 export type NodeType = 'frame' | 'rectangle' | 'ellipse' | 'text' | 'image' | 'video' | 'lottie' | 'rive' | 'instance';
 export type Sizing = 'fixed' | 'hug' | 'fill';
@@ -336,12 +336,29 @@ export interface DesignNode {
   breakpoints?: Breakpoint[];
   /** For top-level nodes: the canvas page (`DesignDoc.pages` id) the node sits on; the first page when unset. */
   page?: string;
+  /** Top-level frames: `ready` once a person reviewed it (검토 완료). */
+  status?: 'ready';
+  /** Top-level frames: the frame's hash when it was reviewed (see review.ts); a different hash now means it changed. */
+  readyHash?: string;
+  readyAt?: string;
+  /** Main components: the code component it stands for (see the Rust core's `code` module). */
+  code?: CodeConnection;
   /** Set only on the resolved view of an instance; never stored. */
   instanceOf?: string;
   /** Set only on the resolved view of an instance: how it looks while hovered. */
   hoverState?: DesignNode;
   /** Set only on the resolved view of an instance with interactions. */
   machine?: StateMachine;
+}
+
+/** A main component's code component: package, import, JSX tag, and how design properties map to code props. */
+export interface CodeConnection {
+  package?: string;
+  import?: string;
+  component?: string;
+  default?: boolean;
+  props?: Record<string, { prop: string; map?: Record<string, string> }>;
+  fixed?: Record<string, unknown>;
 }
 
 export interface DesignDoc {
@@ -355,8 +372,12 @@ export interface DesignDoc {
   pages?: CanvasPage[];
   /** Design values: each becomes the CSS variable `--token-<id>`. */
   tokens?: Token[];
-  /** Which token values show: `dark` uses each token's `dark` value when it has one. */
+  /** Which token values show: `dark` uses each token's `dark` value when it has one. The color collection's mode. */
   theme?: Theme;
+  /** Token collections with their modes; without it, one `color` collection with light and dark. */
+  tokenCollections?: TokenCollection[];
+  /** The shown mode of each collection but color, by collection id. */
+  modes?: Record<string, string>;
 }
 
 /** A canvas page: a separate board of top-level nodes. Not the same thing as a site page (a top-level frame). */

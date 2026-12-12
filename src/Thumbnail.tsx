@@ -6,7 +6,7 @@ import { isMedia } from './media';
 import { MediaPlayer } from './MediaPlayer';
 
 /** Draws layers without canvas ids, so pickers and popovers never take part in canvas hit tests. */
-function StaticNode({ node, parent }: { node: DesignNode; parent?: DesignNode }) {
+export function StaticNode({ node, parent }: { node: DesignNode; parent?: DesignNode }) {
   return (
     <div style={nodeCss(node, parent) as CSSProperties}>
       {node.type === 'text' && node.text}

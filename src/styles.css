@@ -2058,3 +2058,121 @@ main {
 .panel select.token-pick.bound {
   color: var(--component);
 }
+.token-collection {
+  grid-column: 1 / 3;
+  font-size: 11px;
+}
+.mode-row {
+  display: grid;
+  gap: 4px;
+}
+.mode-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.mode-head > span {
+  flex: 1;
+}
+.mode-head .mode-drop {
+  font-size: 11px;
+}
+.review-badge {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.review-badge.ready {
+  color: #0f5132;
+  background: #c8f0d8;
+}
+.review-badge.changed {
+  color: #7a3e00;
+  background: #ffe1b8;
+}
+.review-line {
+  margin: 0;
+  font-size: 11px;
+}
+.review-line.ready {
+  color: #3fb27f;
+}
+.review-line.changed {
+  color: #f0a040;
+}
+.code-connect {
+  display: grid;
+  gap: 6px;
+}
+.code-prop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 4px 6px;
+  align-items: center;
+  font-size: 11px;
+}
+.code-map {
+  grid-column: 1 / 3;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(70px, 1fr));
+  gap: 4px;
+  padding-left: 8px;
+}
+.code-view {
+  position: fixed;
+  inset: 60px 15% 40px;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+.code-view header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.code-view header strong {
+  flex: 1;
+}
+.code-view header .wide-btn {
+  width: auto;
+}
+.code-view pre {
+  flex: 1;
+  margin: 0;
+  padding: 14px;
+  overflow: auto;
+  font:
+    12px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+  white-space: pre;
+  user-select: text;
+}
+.panel select.mode-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--panel-2)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a8a8a8' stroke-width='1.4'/%3E%3C/svg%3E")
+    no-repeat right 8px center;
+  padding-right: 22px;
+  color: var(--muted);
+  font-size: 11px;
+}
+/* Moving a token to another collection shows only on the row being worked on. */
+.token-row .token-collection {
+  display: none;
+}
+.token-row:hover .token-collection,
+.token-row:focus-within .token-collection {
+  display: block;
+}

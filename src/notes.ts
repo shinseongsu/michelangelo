@@ -35,7 +35,9 @@ export interface Note {
 
 type WithNotes = DesignDoc & { notes?: Note[] };
 
-export const notesOf = (doc: DesignDoc): Note[] => (doc as WithNotes).notes ?? [];
+const NO_NOTES: Note[] = [];
+/** The document's notes; the same empty list each time when it has none, so effects that depend on it stay put. */
+export const notesOf = (doc: DesignDoc): Note[] => (doc as WithNotes).notes ?? NO_NOTES;
 
 /** The time now as the core writes it: ISO 8601 in UTC without milliseconds. */
 export const nowIso = (date = new Date()) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');

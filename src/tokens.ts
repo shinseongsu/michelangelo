@@ -1,7 +1,9 @@
 import type { DesignDoc } from './doc';
 
 /**
- * Design values (tokens) and the light/dark theme. A token becomes the CSS variable `--token-<id>`, and a style
+ * Design values (tokens) and their modes. Each token is in a collection (`color` by default) whose modes it has
+ * values for: the first mode in `value`, dark in `dark`, others in `values`. `theme` picks the color mode, `modes` the
+ * others (the Rust core's `modes.rs` follows the same rules). A token becomes the CSS variable `--token-<id>`, and a style
  * value binds to it with `"var(--token-<id>)"`. `number` tokens are px and are stored as JSON numbers; a number
  * written as a string ("4", as older files did) still works but `validate` warns about it.
  */
@@ -12,23 +14,77 @@ export interface Token {
   id: string;
   name: string;
   kind: TokenKind;
+  /** The value in the first mode of the token's collection (light for color). */
   value: TokenValue;
-  /** Used instead of `value` while the document's `theme` is `dark`. */
+  /** The value in the mode named `dark` (the color collection's dark theme). */
   dark?: TokenValue;
+  /** The collection (`tokenCollections` id); `color` when unset. */
+  collection?: string;
+  /** Values in other modes, by mode name. */
+  values?: Record<string, TokenValue>;
 }
 
-export type Theme = 'light' | 'dark';
+/** A mode of the color collection; `light` and `dark` unless the document lists more. */
+export type Theme = string;
 
-/** The value a token shows in the document's theme. */
-export const themedValue = (t: Token, theme?: Theme): TokenValue => (theme === 'dark' && t.dark !== undefined && t.dark !== '' ? t.dark : t.value);
+/** A group of tokens whose values change together by mode (color: light/dark, text size: default/large). */
+export interface TokenCollection {
+  id: string;
+  name: string;
+  modes: string[];
+  /** Mode → media query that turns it on in the exported site. */
+  media?: Record<string, string>;
+}
+
+/** The collection of tokens without `collection`; its shown mode is `theme`. */
+export const COLOR = 'color';
+const IMPLICIT_COLOR: TokenCollection = { id: COLOR, name: '색', modes: ['light', 'dark'], media: { dark: '(prefers-color-scheme: dark)' } };
+
+type ModeDoc = Pick<DesignDoc, 'tokens' | 'theme' | 'tokenCollections' | 'modes'>;
+
+/** The collections: `color` first (implicit when not listed), then the listed ones. Same as the Rust core's `modes::collections`. */
+export function collectionsOf(doc: ModeDoc): TokenCollection[] {
+  const listed = (doc.tokenCollections ?? []).filter((c) => c && typeof c.id === 'string' && Array.isArray(c.modes) && c.modes.length > 0);
+  return listed.some((c) => c.id === COLOR) ? listed : [IMPLICIT_COLOR, ...listed];
+}
+
+export const usesModes = (doc: ModeDoc) => (doc.tokenCollections ?? []).length > 0;
+export const collectionOf = (t: Token) => t.collection || COLOR;
+
+/** The shown mode of each collection: `theme` for color, `modes[id]` for the others, else the first mode. */
+export function selectedModes(doc: ModeDoc): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const c of collectionsOf(doc)) {
+    const want = c.id === COLOR ? doc.theme : doc.modes?.[c.id];
+    out[c.id] = want && (c.modes.includes(want) || (c.id === COLOR && want === 'dark')) ? want : c.modes[0];
+  }
+  return out;
+}
+
+const set = (v: TokenValue | undefined) => (v === undefined || v === '' ? undefined : v);
+
+/** A token's value in a mode: `values[mode]`, else `dark` for the mode named dark, else `value`. */
+export const valueIn = (t: Token, mode: string): TokenValue => set(t.values?.[mode]) ?? (mode === 'dark' ? set(t.dark) : undefined) ?? t.value;
+export const hasOwnValue = (t: Token, mode: string) => set(t.values?.[mode]) !== undefined || (mode === 'dark' && set(t.dark) !== undefined);
+export const valueWith = (t: Token, chosen: Record<string, string>): TokenValue => {
+  const mode = chosen[collectionOf(t)];
+  return mode === undefined ? t.value : valueIn(t, mode);
+};
+
+/** The value a token shows in the document's theme (color collection only, as before modes). */
+export const themedValue = (t: Token, theme?: Theme): TokenValue => valueIn(t, theme ?? 'light');
+
+/** A mode name as people read it. */
+export const modeLabel = (mode: string) => ({ light: '라이트', dark: '다크', default: '기본', large: '큰 글씨', reduced: '줄임' })[mode] ?? mode;
 
 const cssName = (s: string) => s.replace(/[^a-zA-Z0-9_-]/g, '-');
 const cssValue = (s: string) => s.replace(/[;{}<>]/g, '');
 
-/** `--token-<id>` CSS variables for the document's theme; number tokens are px. */
-export function tokenVariables(doc: Pick<DesignDoc, 'tokens' | 'theme'>): Record<string, string> {
+/** `--token-<id>` CSS variables for the document's shown modes; number tokens are px. */
+export function tokenVariables(doc: ModeDoc): Record<string, string> {
+  const chosen = selectedModes(doc);
   const vars: Record<string, string> = {};
-  for (const t of doc.tokens ?? []) vars[`--token-${cssName(t.id)}`] = cssValue(`${themedValue(t, doc.theme)}${t.kind === 'number' ? 'px' : ''}`);
+  for (const t of doc.tokens ?? []) vars[`--token-${cssName(t.id)}`] = cssValue(`${valueWith(t, chosen)}${t.kind === 'number' ? 'px' : ''}`);
   return vars;
 }
 
@@ -41,19 +97,19 @@ export function tokenRef(value: unknown): string | undefined {
 }
 
 /** A style number, following a number token binding; `fallback` when it is neither. */
-export function styleNumber(doc: Pick<DesignDoc, 'tokens' | 'theme'>, value: unknown, fallback: number): number {
+export function styleNumber(doc: ModeDoc, value: unknown, fallback: number): number {
   const id = tokenRef(value);
   const token = id ? doc.tokens?.find((t) => t.id === id) : undefined;
-  const raw = token ? themedValue(token, doc.theme) : value;
+  const raw = token ? valueWith(token, selectedModes(doc)) : value;
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? parseFloat(raw) : NaN;
   return Number.isFinite(n) ? n : fallback;
 }
 
 /** The color a style value shows, following a color token binding. */
-export function styleColor(doc: Pick<DesignDoc, 'tokens' | 'theme'>, value: unknown): string {
+export function styleColor(doc: ModeDoc, value: unknown): string {
   const id = tokenRef(value);
   const token = id ? doc.tokens?.find((t) => t.id === id) : undefined;
-  return String(token ? themedValue(token, doc.theme) : (value ?? ''));
+  return String(token ? valueWith(token, selectedModes(doc)) : (value ?? ''));
 }
 
 /** A new token id from its name: letters, digits, `_` and `-` only, and not taken yet. */

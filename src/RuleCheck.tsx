@@ -1,3 +1,4 @@
+import { modeLabel } from './tokens';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CATEGORY_LABEL, KIND_LABEL, pageName, percent, RULE_LABEL, ruleCounts, showValue, summaryText, summaryTone } from './checks';
 import type { CheckFinding, CheckKind, CheckReport, CoverageByCategory, FixResult, LargeTextItem } from './checks';
@@ -253,7 +254,7 @@ function ContrastSummary({ report }: { report: CheckReport }) {
   return (
     <section className="check-contrast" aria-label="글자 대비">
       <p>
-        글자 {c.checked}개의 대비를 계산했어요 ({c.themes.map((t) => (t === 'dark' ? '다크' : '라이트')).join('·')} 테마).
+        글자 {c.checked}개의 대비를 계산했어요 ({c.themes.map((t) => t.split(' · ').map(modeLabel).join(' · ')).join(', ')} 테마).
         {c.unknown ? ` 배경을 알 수 없는 글자 ${c.unknown}개는 직접 봐 주세요.` : ''}
       </p>
       {c.failingPairs.slice(0, 5).map((p) => (

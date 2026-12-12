@@ -191,3 +191,81 @@
 .system-usages .text-check-list button {
   background: var(--panel);
 }
+.history-save {
+  display: flex;
+  gap: 6px;
+  padding: 0 14px;
+}
+.history-save input {
+  flex: 1;
+  min-width: 0;
+}
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px;
+  display: grid;
+  gap: 2px;
+}
+.history-list button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  text-align: left;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: transparent;
+}
+.history-list li.active button,
+.history-list button:hover {
+  background: var(--panel-2);
+}
+.history-list .text-check-meta {
+  grid-column: 1 / 3;
+}
+.history-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.check-chip.named {
+  color: var(--accent);
+}
+.check-chip.active {
+  outline: 1px solid var(--accent);
+}
+.frame-compare {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.frame-compare figure {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.frame-shot {
+  overflow: hidden;
+  border-radius: 6px;
+  background: #fff;
+  position: relative;
+}
+.history-kind {
+  font-weight: 600;
+  margin-right: 4px;
+}
+.history-kind.added {
+  color: #3fb27f;
+}
+.history-kind.removed {
+  color: #f06060;
+}
+.history-kind.changed {
+  color: #f0a040;
+}
+.history-kind.moved {
+  color: #6aa6ff;
+}
