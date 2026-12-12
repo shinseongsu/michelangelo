@@ -4,9 +4,12 @@
 //! - `parse`: a design file → `{"doc": …}` or `{"errors": […]}`
 //! - `save`: the editor's document → `{"text": "<formatted file>"}` or `{"errors": […]}`
 //! - `export-html [start page]`: a document → the site's HTML
+//! - `check [rules file]`: `{"doc", "kinds", "page"?}` → a report per kind (see `check::run_checks`)
+//! - `fix [rules file]`: `{"doc", "kinds", "keys"?}` → `{"doc", "applied"}` (see `check::fix_doc`)
 
 use std::io::{Read, Write};
 
+use michelangelo_core::check::{self, Kind};
 use michelangelo_core::{export_html, js, parse_doc};
 use serde_json::json;
 
@@ -21,7 +24,27 @@ fn run(command: &str, start: Option<&str>, input: &str) -> Result<String, String
             js::stringify(&parsed.doc.map(|doc| json!({ "text": js::file_text(&doc) })).unwrap_or_else(|| json!({ "errors": parsed.errors })), 0)
         }
         "export-html" => export_html(&michelangelo_core::validate::parse_json(input)?, start),
-        other => return Err(format!("unknown command {other:?}: use parse, save, or export-html")),
+        "check" | "fix" => {
+            let request = michelangelo_core::validate::parse_json(input)?;
+            let rules = match start {
+                Some(path) => std::fs::read_to_string(path).ok(),
+                None => None,
+            };
+            let kinds: Vec<Kind> = match request.get("kinds").and_then(|k| k.as_array()) {
+                Some(list) => list.iter().filter_map(|k| k.as_str()).filter_map(Kind::parse).collect(),
+                None => Kind::ALL.to_vec(),
+            };
+            let doc = &request["doc"];
+            let out = if command == "check" {
+                check::run_checks(doc, &kinds, rules.as_deref(), request.get("page").and_then(|p| p.as_str()), None)
+            } else {
+                let keys: Option<Vec<String>> =
+                    request.get("keys").and_then(|k| k.as_array()).map(|l| l.iter().filter_map(|k| k.as_str().map(String::from)).collect());
+                check::fix_doc(doc, &kinds, rules.as_deref(), keys.as_deref())
+            };
+            js::stringify(&out, 0)
+        }
+        other => return Err(format!("unknown command {other:?}: use parse, save, export-html, check, or fix")),
     })
 }
 

@@ -67,7 +67,7 @@ fn mcp_tools_match_the_reference() {
     let want: Value = serde_json::from_str(&fs::read_to_string(golden("tools.json")).unwrap()).unwrap();
     assert_eq!(Value::Array(tools()), want);
     let template = include_str!("../../../design/page.json");
-    let ctx = ToolContext { design_file: "/ws/design/page.json", guide: "GUIDE", export_file: Some("/ws/site.html") };
+    let ctx = ToolContext { design_file: "/ws/design/page.json", guide: "GUIDE", export_file: Some("/ws/site.html"), rules: None, guidelines: None };
     let calls = fs::read_to_string(golden("template-tools.jsonl")).unwrap();
     for line in calls.lines() {
         let call: Value = serde_json::from_str(line).unwrap();

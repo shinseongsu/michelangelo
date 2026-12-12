@@ -2,7 +2,7 @@
  {
   "name": "get_guide",
   "title": "디자인 파일 형식 안내",
-  "description": "Returns the Michelangelo design format guide (layers, stacks, components, variants, breakpoints, interactions). Read it before editing.",
+  "description": "Returns the Michelangelo design format guide (layers, stacks, components, variants, breakpoints, interactions), followed by the project's own guidelines (design/guidelines.md) when it has them. Read it before editing.",
   "inputSchema": {
    "type": "object",
    "properties": {},
@@ -223,6 +223,105 @@
   },
   "annotations": {
    "readOnlyHint": true
+  }
+ },
+ {
+  "name": "check_design",
+  "title": "디자인 점검",
+  "description": "Finds colors, corner radii, spacing, and font sizes written by hand where a design value (token) has the same or a close value, and screen pattern rules from design/check-rules.json. Returns JSON: summary, token coverage for the document and each canvas page, frequent values that could become tokens (candidates), and findings with nodeId, JSON path, current value, suggested token, and whether fix_issues may apply the fix on its own (fixable).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "page": {
+     "type": "string",
+     "description": "Canvas page id; default every page"
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "How many findings to list; default 50 (the summary counts all)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "check_accessibility",
+  "title": "접근성 점검",
+  "description": "Checks WCAG 2.x text contrast in the light and dark theme, the size of pressable layers (24px minimum, 44px recommended), images without alt, and button components without pressed or disabled variants. Returns JSON like check_design. Text breaking at larger font sizes is measured by the editor's 문구 점검, not here.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "page": {
+     "type": "string",
+     "description": "Canvas page id; default every page"
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "How many findings to list; default 50 (the summary counts all)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "check_writing",
+  "title": "문체 점검",
+  "description": "Checks copy against the project's writing rules in design/check-rules.json: a dictionary of words to replace, sentence endings (해요체 or 합니다체), no period after a title or button label, and no double spaces between words. Returns JSON like check_design, with the rewritten copy as the suggestion.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "page": {
+     "type": "string",
+     "description": "Canvas page id; default every page"
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 1,
+     "description": "How many findings to list; default 50 (the summary counts all)"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "fix_issues",
+  "title": "점검 결과 고치기",
+  "description": "Applies fixes from check_design, check_accessibility, and check_writing. Without keys it applies every fix marked fixable (same-value tokens and rule-file rewrites, which keep the look). With keys it applies exactly those findings, including suggestions that change the look. dryRun lists the changes without saving. The open app can undo it with Cmd+Z.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "description": "design, accessibility, or writing; default all three"
+    },
+    "keys": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "Finding keys from a check; default every fixable finding"
+    },
+    "dryRun": {
+     "type": "boolean",
+     "description": "List the changes without saving"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
   }
  },
  {

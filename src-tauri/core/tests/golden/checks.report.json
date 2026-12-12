@@ -1,0 +1,640 @@
+{
+  "design": {
+    "kind": "design",
+    "summary": {
+      "errors": 0,
+      "warnings": 12,
+      "info": 4,
+      "fixable": 11,
+      "byRule": {
+        "token-spacing": 3,
+        "token-color": 7,
+        "token-font-size": 3,
+        "token-radius": 2,
+        "pattern-primary-action": 1
+      }
+    },
+    "coverage": {
+      "document": {
+        "color": {
+          "tokens": 2,
+          "total": 12,
+          "rate": 0.167
+        },
+        "radius": {
+          "tokens": 0,
+          "total": 3,
+          "rate": 0
+        },
+        "spacing": {
+          "tokens": 0,
+          "total": 6,
+          "rate": 0
+        },
+        "fontSize": {
+          "tokens": 0,
+          "total": 4,
+          "rate": 0
+        }
+      },
+      "pages": [
+        {
+          "id": "page-app",
+          "name": "App",
+          "coverage": {
+            "color": {
+              "tokens": 2,
+              "total": 12,
+              "rate": 0.167
+            },
+            "radius": {
+              "tokens": 0,
+              "total": 3,
+              "rate": 0
+            },
+            "spacing": {
+              "tokens": 0,
+              "total": 6,
+              "rate": 0
+            },
+            "fontSize": {
+              "tokens": 0,
+              "total": 4,
+              "rate": 0
+            }
+          }
+        }
+      ]
+    },
+    "findings": [
+      {
+        "key": "token-spacing@/nodes/0/layout/gap",
+        "rule": "token-spacing",
+        "severity": "warn",
+        "nodeId": "signup",
+        "page": "page-app",
+        "path": "nodes[0].layout.gap",
+        "message": "'Sign up'의 layout.gap 16은 토큰 'Space 16'의 값(16)과 같아요. 토큰으로 바꾸세요.",
+        "current": 16,
+        "suggestion": "var(--token-space-4)",
+        "token": "space-4",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/0/style/gap",
+          "set": "var(--token-space-4)"
+        },
+        "category": "spacing"
+      },
+      {
+        "key": "token-color@/nodes/0/breakpoints/0/overrides/signup-title/style/color",
+        "rule": "token-color",
+        "severity": "warn",
+        "nodeId": "signup-title",
+        "context": "signup-small",
+        "page": "page-app",
+        "path": "nodes[0].breakpoints[0].overrides.signup-title.style.color",
+        "message": "'Title'의 color #1D2433은 토큰 'Ink'의 값(#1d2433)과 같아요. 토큰으로 바꾸세요.",
+        "current": "#1D2433",
+        "suggestion": "var(--token-ink)",
+        "token": "ink",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/0/breakpoints/0/overrides/signup-title/style/color",
+          "set": "var(--token-ink)"
+        },
+        "category": "color"
+      },
+      {
+        "key": "token-font-size@/nodes/0/children/1/style/fontSize",
+        "rule": "token-font-size",
+        "severity": "warn",
+        "nodeId": "signup-body",
+        "page": "page-app",
+        "path": "nodes[0].children[1].style.fontSize",
+        "message": "'이메일을 입력하세요. 인증 메일이 …'의 fontSize 15는 토큰 'Body'의 값(15)과 같아요. 토큰으로 바꾸세요.",
+        "current": 15,
+        "suggestion": "var(--token-text-body)",
+        "token": "text-body",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/0/children/1/style/fontSize",
+          "set": "var(--token-text-body)"
+        },
+        "category": "fontSize"
+      },
+      {
+        "key": "token-color@/nodes/0/children/1/style/color",
+        "rule": "token-color",
+        "severity": "warn",
+        "nodeId": "signup-body",
+        "page": "page-app",
+        "path": "nodes[0].children[1].style.color",
+        "message": "'이메일을 입력하세요. 인증 메일이 …'의 color #98A2B3은 토큰 'Muted'의 값(#98a2b3)과 같아요. 토큰으로 바꾸세요.",
+        "current": "#98A2B3",
+        "suggestion": "var(--token-muted)",
+        "token": "muted",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/0/children/1/style/color",
+          "set": "var(--token-muted)"
+        },
+        "category": "color"
+      },
+      {
+        "key": "token-radius@/nodes/0/children/3/style/borderRadius",
+        "rule": "token-radius",
+        "severity": "warn",
+        "nodeId": "signup-help",
+        "page": "page-app",
+        "path": "nodes[0].children[3].style.borderRadius",
+        "message": "'도움말'의 borderRadius 12px은 토큰 'Radius M'의 값(12)과 같아요. 토큰으로 바꾸세요.",
+        "current": "12px 4px",
+        "suggestion": "var(--token-radius-md)",
+        "token": "radius-md",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/0/children/3/style/borderRadius",
+          "replace": "12px",
+          "with": "var(--token-radius-md)",
+          "all": false
+        },
+        "category": "radius"
+      },
+      {
+        "key": "token-color@/nodes/1/style/border",
+        "rule": "token-color",
+        "severity": "warn",
+        "nodeId": "hero",
+        "page": "page-app",
+        "path": "nodes[1].style.border",
+        "message": "'hero'의 border #3355ff는 토큰 'Brand'의 값(#3355ff)과 같아요. 토큰으로 바꾸세요.",
+        "current": "1px solid #3355ff",
+        "suggestion": "var(--token-brand)",
+        "token": "brand",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/1/style/border",
+          "replace": "#3355ff",
+          "with": "var(--token-brand)",
+          "all": false
+        },
+        "category": "color"
+      },
+      {
+        "key": "token-radius@/nodes/1/style/borderRadius",
+        "rule": "token-radius",
+        "severity": "warn",
+        "nodeId": "hero",
+        "page": "page-app",
+        "path": "nodes[1].style.borderRadius",
+        "message": "'hero'의 borderRadius 12는 토큰 'Radius M'의 값(12)과 같아요. 토큰으로 바꾸세요.",
+        "current": 12,
+        "suggestion": "var(--token-radius-md)",
+        "token": "radius-md",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/1/style/borderRadius",
+          "set": "var(--token-radius-md)"
+        },
+        "category": "radius"
+      },
+      {
+        "key": "token-color@/nodes/1/children/1/style/color",
+        "rule": "token-color",
+        "severity": "warn",
+        "nodeId": "hero-caption",
+        "page": "page-app",
+        "path": "nodes[1].children[1].style.color",
+        "message": "'사진 위 글자'의 color #ffffff는 토큰 'Surface'의 값(#ffffff)과 같아요. 토큰으로 바꾸세요.",
+        "current": "#ffffff",
+        "suggestion": "var(--token-surface)",
+        "token": "surface",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/1/children/1/style/color",
+          "set": "var(--token-surface)"
+        },
+        "category": "color"
+      },
+      {
+        "key": "token-spacing@/nodes/1/children/4/style/padding",
+        "rule": "token-spacing",
+        "severity": "warn",
+        "nodeId": "hero-note",
+        "page": "page-app",
+        "path": "nodes[1].children[4].style.padding",
+        "message": "'어두운 배경의 밝은 글자'의 padding 16px은 토큰 'Space 16'의 값(16)과 같아요. 토큰으로 바꾸세요.",
+        "current": "17px 16px",
+        "suggestion": "var(--token-space-4)",
+        "token": "space-4",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/1/children/4/style/padding",
+          "replace": "16px",
+          "with": "var(--token-space-4)",
+          "all": false
+        },
+        "category": "spacing"
+      },
+      {
+        "key": "token-color@/nodes/2/style/background",
+        "rule": "token-color",
+        "severity": "warn",
+        "nodeId": "button",
+        "page": "page-app",
+        "path": "nodes[2].style.background",
+        "message": "'Button'의 background #3355ff는 토큰 'Brand'의 값(#3355ff)과 같아요. 토큰으로 바꾸세요.",
+        "current": "#3355ff",
+        "suggestion": "var(--token-brand)",
+        "token": "brand",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/2/style/background",
+          "set": "var(--token-brand)"
+        },
+        "category": "color"
+      },
+      {
+        "key": "token-color@/nodes/2/children/0/style/color",
+        "rule": "token-color",
+        "severity": "warn",
+        "nodeId": "button-label",
+        "page": "page-app",
+        "path": "nodes[2].children[0].style.color",
+        "message": "'Label'의 color #ffffff는 토큰 'Surface'의 값(#ffffff)과 같아요. 토큰으로 바꾸세요.",
+        "current": "#ffffff",
+        "suggestion": "var(--token-surface)",
+        "token": "surface",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/2/children/0/style/color",
+          "set": "var(--token-surface)"
+        },
+        "category": "color"
+      },
+      {
+        "key": "pattern-primary-action@/nodes/0",
+        "rule": "pattern-primary-action",
+        "severity": "warn",
+        "nodeId": "signup-cta",
+        "page": "page-app",
+        "path": "nodes[0]",
+        "message": "'Sign up' 화면은 step 패턴이라 주요 버튼이 화면 아래에 있어야 해요. 'Primary button'을(를) 아래쪽으로 옮기세요.",
+        "fixable": false,
+        "pattern": "step",
+        "screen": "signup"
+      },
+      {
+        "key": "token-font-size@/nodes/0/children/3/style/fontSize",
+        "rule": "token-font-size",
+        "severity": "info",
+        "nodeId": "signup-help",
+        "page": "page-app",
+        "path": "nodes[0].children[3].style.fontSize",
+        "message": "'도움말'의 fontSize 14는 토큰 'Body'의 값(15)과 비슷해요. 일부러 다르게 쓴 게 아니면 토큰으로 바꾸세요.",
+        "current": 14,
+        "suggestion": "var(--token-text-body)",
+        "token": "text-body",
+        "fixable": false,
+        "fix": {
+          "pointer": "/nodes/0/children/3/style/fontSize",
+          "set": "var(--token-text-body)"
+        },
+        "category": "fontSize"
+      },
+      {
+        "key": "token-color@/nodes/0/children/3/style/color",
+        "rule": "token-color",
+        "severity": "info",
+        "nodeId": "signup-help",
+        "page": "page-app",
+        "path": "nodes[0].children[3].style.color",
+        "message": "'도움말'의 color #1d2434는 토큰 'Ink'의 값(#1d2433)과 비슷해요. 일부러 다르게 쓴 게 아니면 토큰으로 바꾸세요.",
+        "current": "#1d2434",
+        "suggestion": "var(--token-ink)",
+        "token": "ink",
+        "fixable": false,
+        "fix": {
+          "pointer": "/nodes/0/children/3/style/color",
+          "set": "var(--token-ink)"
+        },
+        "category": "color"
+      },
+      {
+        "key": "token-spacing@/nodes/1/children/4/style/padding#2",
+        "rule": "token-spacing",
+        "severity": "info",
+        "nodeId": "hero-note",
+        "page": "page-app",
+        "path": "nodes[1].children[4].style.padding",
+        "message": "'어두운 배경의 밝은 글자'의 padding 17px은 토큰 'Space 16'의 값(16)과 비슷해요. 일부러 다르게 쓴 게 아니면 토큰으로 바꾸세요.",
+        "current": "17px 16px",
+        "suggestion": "var(--token-space-4)",
+        "token": "space-4",
+        "fixable": false,
+        "fix": {
+          "pointer": "/nodes/1/children/4/style/padding",
+          "replace": "17px",
+          "with": "var(--token-space-4)",
+          "all": false
+        },
+        "category": "spacing"
+      },
+      {
+        "key": "token-font-size@/nodes/2/children/0/style/fontSize",
+        "rule": "token-font-size",
+        "severity": "info",
+        "nodeId": "button-label",
+        "page": "page-app",
+        "path": "nodes[2].children[0].style.fontSize",
+        "message": "'Label'의 fontSize 16은 토큰 'Body'의 값(15)과 비슷해요. 일부러 다르게 쓴 게 아니면 토큰으로 바꾸세요.",
+        "current": 16,
+        "suggestion": "var(--token-text-body)",
+        "token": "text-body",
+        "fixable": false,
+        "fix": {
+          "pointer": "/nodes/2/children/0/style/fontSize",
+          "set": "var(--token-text-body)"
+        },
+        "category": "fontSize"
+      }
+    ]
+  },
+  "accessibility": {
+    "kind": "accessibility",
+    "summary": {
+      "errors": 3,
+      "warnings": 3,
+      "info": 1,
+      "fixable": 0,
+      "byRule": {
+        "contrast": 2,
+        "touch-target-min": 1,
+        "touch-target": 1,
+        "image-alt": 2,
+        "button-states": 1
+      }
+    },
+    "contrast": {
+      "checked": 6,
+      "unknown": 1,
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "failingPairs": [
+        {
+          "text": "#1d2434",
+          "background": "#111827",
+          "ratio": 1.14,
+          "count": 1
+        },
+        {
+          "text": "#98a2b3",
+          "background": "#ffffff",
+          "ratio": 2.58,
+          "count": 1
+        }
+      ]
+    },
+    "notes": [
+      "글자 대비는 WCAG 2.x 기준이에요 (보통 글씨 4.5:1, 24px 이상이거나 18.66px 이상 굵은 글씨 3:1).",
+      "unknown은 이미지·그라디언트 위의 글자나 외곽선 글자처럼 배경색을 알 수 없어 사람이 봐야 하는 글자 수예요.",
+      "큰 글씨에서 문구가 잘리거나 넘치는지는 편집 화면의 점검 패널(문구 탭)이 캔버스를 실제로 키워서 재요."
+    ],
+    "findings": [
+      {
+        "key": "contrast@/nodes/0/children/1/style/color",
+        "rule": "contrast",
+        "severity": "error",
+        "nodeId": "signup-body",
+        "page": "page-app",
+        "path": "nodes[0].children[1].style.color",
+        "message": "'이메일을 입력하세요. 인증 메일이 …'의 글자 대비가 2.58:1로 글씨 기준 4.5:1보다 낮아요 (라이트 테마, 글자 #98a2b3 · 배경 #ffffff).",
+        "current": "#98A2B3",
+        "suggestion": "#6a717d",
+        "fixable": false,
+        "ratio": 2.58,
+        "required": 4.5,
+        "themes": [
+          "light"
+        ]
+      },
+      {
+        "key": "contrast@/nodes/0/children/3/style/color",
+        "rule": "contrast",
+        "severity": "error",
+        "nodeId": "signup-help",
+        "page": "page-app",
+        "path": "nodes[0].children[3].style.color",
+        "message": "'도움말'의 글자 대비가 1.14:1로 글씨 기준 4.5:1보다 낮아요 (다크 테마, 글자 #1d2434 · 배경 #111827).",
+        "current": "#1d2434",
+        "suggestion": "#83878f",
+        "fixable": false,
+        "ratio": 1.14,
+        "required": 4.5,
+        "themes": [
+          "dark"
+        ]
+      },
+      {
+        "key": "touch-target-min@/nodes/0/children/3",
+        "rule": "touch-target-min",
+        "severity": "error",
+        "nodeId": "signup-help",
+        "page": "page-app",
+        "path": "nodes[0].children[3]",
+        "message": "'도움말'의 누르는 영역 높이가 18px로 최소 24px보다 작아요.",
+        "suggestion": "높이를 24px 이상으로 키우거나 여백(padding)을 넣으세요",
+        "fixable": false,
+        "size": [
+          120,
+          18
+        ]
+      },
+      {
+        "key": "touch-target@/nodes/0/children/2",
+        "rule": "touch-target",
+        "severity": "warn",
+        "nodeId": "signup-cta",
+        "page": "page-app",
+        "path": "nodes[0].children[2]",
+        "message": "'Primary button'의 누르는 영역 높이가 40px로 권장 44px보다 작아요.",
+        "suggestion": "높이를 44px 이상으로 키우거나 여백(padding)을 넣으세요",
+        "fixable": false,
+        "size": [
+          342,
+          40
+        ]
+      },
+      {
+        "key": "image-alt@/nodes/1/children/0/alt",
+        "rule": "image-alt",
+        "severity": "warn",
+        "nodeId": "hero-photo",
+        "page": "page-app",
+        "path": "nodes[1].children[0].alt",
+        "message": "이미지 'hero-photo'에 대체 텍스트(alt)가 없어요. 무엇을 보여 주는지 적고, 꾸미기용이면 \"alt\": \"\"로 두세요.",
+        "fixable": false
+      },
+      {
+        "key": "image-alt@/nodes/1/children/2/alt",
+        "rule": "image-alt",
+        "severity": "warn",
+        "nodeId": "hero-avatar",
+        "page": "page-app",
+        "path": "nodes[1].children[2].alt",
+        "message": "이미지 '대표 얼굴'에 대체 텍스트(alt)가 없어요. 무엇을 보여 주는지 적고, 꾸미기용이면 \"alt\": \"\"로 두세요.",
+        "suggestion": "대표 얼굴",
+        "fixable": false,
+        "fix": {
+          "pointer": "/nodes/1/children/2/alt",
+          "set": "대표 얼굴"
+        }
+      },
+      {
+        "key": "button-states@/nodes/2",
+        "rule": "button-states",
+        "severity": "info",
+        "nodeId": "button",
+        "page": "page-app",
+        "path": "nodes[2]",
+        "message": "버튼 컴포넌트 'Button'에 비활성(Disabled) 상태가 없어요. 변형 속성에 값을 더하거나 press 효과를 주세요.",
+        "fixable": false,
+        "missing": [
+          "disabled"
+        ]
+      }
+    ]
+  },
+  "writing": {
+    "kind": "writing",
+    "summary": {
+      "errors": 0,
+      "warnings": 6,
+      "info": 0,
+      "fixable": 5,
+      "byRule": {
+        "ending": 2,
+        "no-title-period": 2,
+        "dictionary": 2
+      }
+    },
+    "texts": 7,
+    "notes": [
+      "제목·버튼 구분은 레이어 이름(title, button 등)과 글자 크기로 정해요."
+    ],
+    "findings": [
+      {
+        "key": "ending@/nodes/0/children/0/text",
+        "rule": "ending",
+        "severity": "warn",
+        "nodeId": "signup-title",
+        "page": "page-app",
+        "path": "nodes[0].children[0].text",
+        "message": "'Title'의 문장 '가입을 시작합니다.'를 해요체로 맞춰 '가입을 시작해요.'로 써 주세요.",
+        "current": "가입을 시작합니다.",
+        "suggestion": "가입을 시작해요.",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/0/children/0/text",
+          "replace": "가입을 시작합니다.",
+          "with": "가입을 시작해요.",
+          "all": false
+        },
+        "place": "title"
+      },
+      {
+        "key": "no-title-period@/nodes/0/children/0/text",
+        "rule": "no-title-period",
+        "severity": "warn",
+        "nodeId": "signup-title",
+        "page": "page-app",
+        "path": "nodes[0].children[0].text",
+        "message": "제목 'Title' 끝의 마침표를 빼 주세요.",
+        "current": "가입을 시작합니다.",
+        "suggestion": "가입을 시작합니다",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/0/children/0/text",
+          "removeEnd": "."
+        },
+        "place": "title"
+      },
+      {
+        "key": "dictionary@/nodes/0/children/1/text",
+        "rule": "dictionary",
+        "severity": "warn",
+        "nodeId": "signup-body",
+        "page": "page-app",
+        "path": "nodes[0].children[1].text",
+        "message": "'이메일을 입력하세요. 인증 메일이 …'에 '클릭하세요' 대신 '눌러 주세요'를 써 주세요.",
+        "current": "이메일을 입력하세요.  인증 메일이 발송되었습니다. 링크를 클릭하세요.",
+        "suggestion": "이메일을 입력하세요.  인증 메일이 발송되었습니다. 링크를 눌러 주세요.",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/0/children/1/text",
+          "replace": "클릭하세요",
+          "with": "눌러 주세요",
+          "all": true
+        },
+        "place": "body"
+      },
+      {
+        "key": "dictionary@/nodes/0/children/1/text#2",
+        "rule": "dictionary",
+        "severity": "warn",
+        "nodeId": "signup-body",
+        "page": "page-app",
+        "path": "nodes[0].children[1].text",
+        "message": "'이메일을 입력하세요. 인증 메일이 …'에 '발송되었습니다' 대신 '보냈어요'를 써 주세요.",
+        "current": "이메일을 입력하세요.  인증 메일이 발송되었습니다. 링크를 클릭하세요.",
+        "suggestion": "이메일을 입력하세요.  인증 메일이 보냈어요. 링크를 클릭하세요.",
+        "fixable": false,
+        "fix": {
+          "pointer": "/nodes/0/children/1/text",
+          "replace": "발송되었습니다",
+          "with": "보냈어요",
+          "all": true
+        },
+        "place": "body"
+      },
+      {
+        "key": "ending@/nodes/0/children/1/text",
+        "rule": "ending",
+        "severity": "warn",
+        "nodeId": "signup-body",
+        "page": "page-app",
+        "path": "nodes[0].children[1].text",
+        "message": "'이메일을 입력하세요. 인증 메일이 …'의 문장 '인증 메일이 발송되었습니다.'를 해요체로 맞춰 '인증 메일이 발송됐어요.'로 써 주세요.",
+        "current": "이메일을 입력하세요.  인증 메일이 발송되었습니다. 링크를 클릭하세요.",
+        "suggestion": "인증 메일이 발송됐어요.",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/0/children/1/text",
+          "replace": "인증 메일이 발송되었습니다.",
+          "with": "인증 메일이 발송됐어요.",
+          "all": false
+        },
+        "place": "body"
+      },
+      {
+        "key": "no-title-period@/nodes/0/children/2/overrides/button-label/text",
+        "rule": "no-title-period",
+        "severity": "warn",
+        "nodeId": "signup-cta::button-label",
+        "page": "page-app",
+        "path": "nodes[0].children[2].overrides.button-label.text",
+        "message": "버튼·라벨 문구 'Label' 끝의 마침표를 빼 주세요.",
+        "current": "다음.",
+        "suggestion": "다음",
+        "fixable": true,
+        "fix": {
+          "pointer": "/nodes/0/children/2/overrides/button-label/text",
+          "removeEnd": "."
+        },
+        "place": "label"
+      }
+    ]
+  }
+}

@@ -441,7 +441,9 @@ impl Renderer<'_> {
         if kind_of == "image" {
             let src = node.get("src").and_then(Value::as_str).map(js::trim).filter(|s| image_src(s)).unwrap_or_default().to_string();
             let from = if src.starts_with("data:") { format!("data-asset=\"{}\"", self.asset(&src)) } else { format!("src=\"{}\"", esc(&src)) };
-            content = format!("<img {from} alt=\"{name}\" style=\"display:block;width:100%;height:100%;object-fit:cover\">");
+            // `alt` describes the picture for screen readers; `""` marks it as decoration. Without it the layer name is read.
+            let alt = node.get("alt").and_then(Value::as_str).map(esc).unwrap_or_else(|| name.clone());
+            content = format!("<img {from} alt=\"{alt}\" style=\"display:block;width:100%;height:100%;object-fit:cover\">");
         }
         if is_media(kind_of) {
             let o = media_options(node);

@@ -15,6 +15,11 @@
 //!   curves for the canvas and Lottie export (`motion.ts`, `lottie.ts`), and 문구 점검 (`textCheck.ts`),
 //!   which measures the rendered canvas under larger fonts and longer copy. Those copies follow the
 //!   same rules as [`css`], [`layout`], [`resolve`], and [`tokens`]; `test/*.test.ts` pins them.
+//! - [`check`] holds the 점검 rules: design values written by hand, accessibility, and writing. The
+//!   MCP tools `check_design`, `check_accessibility`, `check_writing`, and `fix_issues` and the
+//!   editor's 점검 panel (Tauri commands `design_check` and `design_fix`) both run it, with the
+//!   project's `design/check-rules.json`. Only 문구 점검, which measures the rendered canvas, stays in
+//!   TypeScript; the panel shows its large-text results next to the accessibility check.
 //!
 //! # Same results as before
 //!
@@ -30,6 +35,7 @@
 //! strings are written as text in the export instead of stopping it; and a version 1 file without a
 //! background no longer exports `background:undefined`.
 
+pub mod check;
 pub mod components;
 pub mod css;
 pub mod doc;

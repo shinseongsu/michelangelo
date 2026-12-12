@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::{json, Map, Value};
 
+use crate::check::{self, Kind};
 use crate::doc::{canvas_pages, find_by_id, find_by_id_mut, find_node, insert_nodes, move_node, nodes_on_page, remove_nodes};
 use crate::js;
 use crate::validate::{doc_warnings, parse_doc};
@@ -16,6 +17,18 @@ pub struct ToolContext<'a> {
     pub guide: &'a str,
     /// Absolute path export_html writes to, resolved by the host from `path` against the workspace.
     pub export_file: Option<&'a str>,
+    /// The project's `design/check-rules.json`, when it has one.
+    pub rules: Option<&'a str>,
+    /// The project's `design/guidelines.md`, when it has one; get_guide returns it after the guide.
+    pub guidelines: Option<&'a str>,
+}
+
+/// The format guide followed by the project's own guidelines, when it has them.
+pub fn guide_with_guidelines(guide: &str, guidelines: Option<&str>) -> String {
+    match guidelines.map(str::trim).filter(|g| !g.is_empty()) {
+        None => guide.to_string(),
+        Some(g) => format!("{}\n\n---\n\n# Project guidelines ({})\n\nThese are this project's own rules, written by its team. Follow them when you design or write copy.\n\n{g}\n", guide.trim_end(), check::GUIDELINES_FILE),
+    }
 }
 
 /// What one tool call produced.
@@ -59,7 +72,13 @@ pub fn tools() -> Vec<Value> {
     let read_only = || Some(json!({ "readOnlyHint": true }));
     let destructive = || Some(json!({ "destructiveHint": true }));
     vec![
-        tool("get_guide", "디자인 파일 형식 안내", "Returns the Michelangelo design format guide (layers, stacks, components, variants, breakpoints, interactions). Read it before editing.", obj(json!({}), &[]), read_only()),
+        tool(
+            "get_guide",
+            "디자인 파일 형식 안내",
+            "Returns the Michelangelo design format guide (layers, stacks, components, variants, breakpoints, interactions), followed by the project's own guidelines (design/guidelines.md) when it has them. Read it before editing.",
+            obj(json!({}), &[]),
+            read_only(),
+        ),
         tool(
             "get_outline",
             "레이어 구조 보기",
@@ -125,6 +144,41 @@ pub fn tools() -> Vec<Value> {
         ),
         tool("validate", "검사", "Checks the design file and lists any problems.", obj(json!({}), &[]), read_only()),
         tool(
+            "check_design",
+            "디자인 점검",
+            "Finds colors, corner radii, spacing, and font sizes written by hand where a design value (token) has the same or a close value, and screen pattern rules from design/check-rules.json. Returns JSON: summary, token coverage for the document and each canvas page, frequent values that could become tokens (candidates), and findings with nodeId, JSON path, current value, suggested token, and whether fix_issues may apply the fix on its own (fixable).",
+            check_schema(),
+            read_only(),
+        ),
+        tool(
+            "check_accessibility",
+            "접근성 점검",
+            "Checks WCAG 2.x text contrast in the light and dark theme, the size of pressable layers (24px minimum, 44px recommended), images without alt, and button components without pressed or disabled variants. Returns JSON like check_design. Text breaking at larger font sizes is measured by the editor's 문구 점검, not here.",
+            check_schema(),
+            read_only(),
+        ),
+        tool(
+            "check_writing",
+            "문체 점검",
+            "Checks copy against the project's writing rules in design/check-rules.json: a dictionary of words to replace, sentence endings (해요체 or 합니다체), no period after a title or button label, and no double spaces between words. Returns JSON like check_design, with the rewritten copy as the suggestion.",
+            check_schema(),
+            read_only(),
+        ),
+        tool(
+            "fix_issues",
+            "점검 결과 고치기",
+            "Applies fixes from check_design, check_accessibility, and check_writing. Without keys it applies every fix marked fixable (same-value tokens and rule-file rewrites, which keep the look). With keys it applies exactly those findings, including suggestions that change the look. dryRun lists the changes without saving. The open app can undo it with Cmd+Z.",
+            obj(
+                json!({
+                    "kind": { "type": "string", "description": "design, accessibility, or writing; default all three" },
+                    "keys": { "type": "array", "items": str_, "description": "Finding keys from a check; default every fixable finding" },
+                    "dryRun": { "type": "boolean", "description": "List the changes without saving" },
+                }),
+                &[],
+            ),
+            None,
+        ),
+        tool(
             "export_html",
             "HTML 내보내기",
             "Exports the site (each top-level frame is a page; breakpoints become media queries) to one HTML file and returns its path.",
@@ -132,6 +186,16 @@ pub fn tools() -> Vec<Value> {
             None,
         ),
     ]
+}
+
+fn check_schema() -> Value {
+    obj(
+        json!({
+            "page": { "type": "string", "description": "Canvas page id; default every page" },
+            "limit": { "type": "integer", "minimum": 1, "description": "How many findings to list; default 50 (the summary counts all)" },
+        }),
+        &[],
+    )
 }
 
 /// Checks arguments against the small JSON Schema subset the tools use.
@@ -348,7 +412,7 @@ pub fn run_tool(name: &str, args: &Value, file_text: &str, ctx: &ToolContext) ->
         return fail(format!("잘못된 인자입니다:\n{}", bad.join("\n")));
     }
     if name == "get_guide" {
-        return ok(ctx.guide);
+        return ok(guide_with_guidelines(ctx.guide, ctx.guidelines));
     }
     let parsed = parse_doc(file_text);
     let doc = parsed.doc.as_ref();
@@ -470,6 +534,73 @@ pub fn run_tool(name: &str, args: &Value, file_text: &str, ctx: &ToolContext) ->
             None => fail(errors.join("\n")),
             Some(doc) => ok(with_warnings("문제 없음", doc)),
         },
+        "check_design" | "check_accessibility" | "check_writing" => {
+            let Some(doc) = doc else { return fail(errors.join("\n")) };
+            let kind = match name {
+                "check_design" => Kind::Design,
+                "check_accessibility" => Kind::Accessibility,
+                _ => Kind::Writing,
+            };
+            let config = check::read_config(ctx.rules);
+            let page = arg_str("page");
+            if let Some(p) = page.as_deref() {
+                if !canvas_pages(doc).iter().any(|(id, _)| id == p) {
+                    return fail(format!("캔버스 페이지 \"{p}\"을 찾을 수 없습니다"));
+                }
+            }
+            let limit = a.get("limit").and_then(Value::as_f64).map_or(50, |l| l as usize);
+            let report = check::check(doc, kind, &config, page.as_deref());
+            ok(js::stringify(&check::report_json(kind, &report, &config, Some(limit)), 2))
+        }
+        "fix_issues" => {
+            let kinds = match arg_str("kind").as_deref() {
+                None => Kind::ALL.to_vec(),
+                Some(k) => match Kind::parse(k) {
+                    Some(kind) => vec![kind],
+                    None => return fail("kind는 design, accessibility, writing 중 하나여야 합니다"),
+                },
+            };
+            let keys: Option<Vec<String>> = a.get("keys").and_then(Value::as_array).map(|l| l.iter().map(|k| js::string(Some(k))).collect());
+            let dry = js::truthy(a.get("dryRun"));
+            let Some(current) = doc else { return fail(format!("현재 파일이 올바르지 않아 수정하지 않았습니다:\n{}", errors.join("\n"))) };
+            let config = check::read_config(ctx.rules);
+            let chosen = check::chosen_fixes(current, &kinds, &config, keys.as_deref());
+            if let Some(keys) = &keys {
+                let missing: Vec<&str> = keys.iter().filter(|k| !chosen.iter().any(|(c, _)| c == *k)).map(String::as_str).collect();
+                if !missing.is_empty() {
+                    return fail(format!("고칠 수 있는 점검 결과가 아닙니다 (다시 점검해 key를 확인하세요): {}", missing.join(", ")));
+                }
+            }
+            if chosen.is_empty() {
+                return ok("고칠 것이 없습니다");
+            }
+            let describe = |applied: &[check::fix::Applied]| -> String {
+                let short = |v: &Option<Value>| v.as_ref().map(|v| js::slice_utf16(&js::stringify(v, 0), 80)).unwrap_or_else(|| "(없음)".into());
+                let mut lines: Vec<String> = chosen
+                    .iter()
+                    .zip(applied)
+                    .take(50)
+                    .map(|((key, _), a)| match &a.skipped {
+                        Some(why) => format!("- {key}: 건너뜀 ({why})"),
+                        None => format!("- {key}: {} → {}", short(&a.before), short(&a.after)),
+                    })
+                    .collect();
+                if applied.len() > 50 {
+                    lines.push(format!("… 외 {}개", applied.len() - 50));
+                }
+                lines.join("\n")
+            };
+            let fixes: Vec<&check::Fix> = chosen.iter().filter_map(|(_, f)| f.fix.as_ref()).collect();
+            if dry {
+                let mut preview = current.clone();
+                let applied = check::apply_fixes(&mut preview, &fixes);
+                return ok(format!("미리보기 {}개 (저장하지 않음):\n{}", applied.iter().filter(|a| a.skipped.is_none()).count(), describe(&applied)));
+            }
+            mutate(doc, errors, |d| {
+                let log = check::apply_fixes(d, &fixes);
+                Ok(format!("고침 {}개:\n{}", log.iter().filter(|a| a.skipped.is_none()).count(), describe(&log)))
+            })
+        }
         "export_html" => {
             let Some(doc) = doc else { return fail(errors.join("\n")) };
             let Some(file) = ctx.export_file else { return fail("내보낼 경로가 없습니다") };

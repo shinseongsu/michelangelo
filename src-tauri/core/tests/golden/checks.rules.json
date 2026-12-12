@@ -1,0 +1,11 @@
+{
+  "rules": { "ending": ["warn", "haeyo"] },
+  "writing": {
+    "dictionary": [
+      { "find": ["클릭하세요", "클릭해 주세요"], "replace": "눌러 주세요" },
+      { "find": "발송되었습니다", "replace": "보냈어요", "auto": false }
+    ]
+  },
+  "patterns": { "step": { "primaryAction": "bottom" } },
+  "skipPages": ["Story"]
+}

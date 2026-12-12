@@ -1,0 +1,50 @@
+{
+  "version": 2,
+  "pages": [{ "id": "page-app", "name": "App" }, { "id": "page-story", "name": "Story" }],
+  "tokens": [
+    { "id": "ink", "name": "Ink", "kind": "color", "value": "#1d2433", "dark": "#f2f4f7" },
+    { "id": "surface", "name": "Surface", "kind": "color", "value": "#ffffff", "dark": "#111827" },
+    { "id": "brand", "name": "Brand", "kind": "color", "value": "#3355ff" },
+    { "id": "muted", "name": "Muted", "kind": "color", "value": "#98a2b3" },
+    { "id": "radius-md", "name": "Radius M", "kind": "number", "value": 12 },
+    { "id": "space-4", "name": "Space 16", "kind": "number", "value": 16 },
+    { "id": "text-body", "name": "Body", "kind": "number", "value": 15, "use": "fontSize" }
+  ],
+  "nodes": [
+    {
+      "id": "signup", "type": "frame", "name": "Sign up", "page": "page-app", "pattern": "step", "x": 0, "y": 0, "width": 390, "height": 800,
+      "style": { "background": "var(--token-surface)" },
+      "layout": { "direction": "column", "gap": 16, "padding": 24, "align": "start", "justify": "start" },
+      "breakpoints": [{ "id": "signup-small", "name": "Small", "width": 320, "overrides": { "signup-title": { "style": { "color": "#1D2433" } } } }],
+      "children": [
+        { "id": "signup-title", "type": "text", "name": "Title", "x": 0, "y": 0, "width": 342, "height": 32, "text": "가입을 시작합니다.", "style": { "fontSize": 24, "fontWeight": 700, "color": "var(--token-ink)" } },
+        { "id": "signup-body", "type": "text", "x": 0, "y": 0, "width": 342, "height": 40, "text": "이메일을 입력하세요.  인증 메일이 발송되었습니다. 링크를 클릭하세요.", "style": { "fontSize": 15, "color": "#98A2B3" } },
+        { "id": "signup-cta", "type": "instance", "componentId": "button", "name": "Primary button", "x": 0, "y": 0, "width": 342, "height": 40, "overrides": { "button-label": { "text": "다음." } } },
+        { "id": "signup-help", "type": "text", "x": 0, "y": 0, "width": 120, "height": 18, "text": "도움말", "link": { "url": "https://example.com" }, "style": { "fontSize": 14, "color": "#1d2434", "borderRadius": "12px 4px" } }
+      ]
+    },
+    {
+      "id": "hero", "type": "frame", "page": "page-app", "x": 500, "y": 0, "width": 390, "height": 300, "style": { "background": "#000000", "border": "1px solid #3355ff", "borderRadius": 12 },
+      "children": [
+        { "id": "hero-photo", "type": "image", "name": "hero-photo", "x": 0, "y": 0, "width": 390, "height": 200, "src": "https://example.com/a.png" },
+        { "id": "hero-caption", "type": "text", "x": 10, "y": 150, "width": 200, "height": 20, "text": "사진 위 글자", "style": { "color": "#ffffff" } },
+        { "id": "hero-avatar", "type": "image", "name": "대표 얼굴", "x": 0, "y": 220, "width": 40, "height": 40, "src": "https://example.com/b.png" },
+        { "id": "hero-deco", "type": "image", "alt": "", "x": 300, "y": 220, "width": 40, "height": 40, "src": "https://example.com/c.png" },
+        { "id": "hero-note", "type": "text", "x": 60, "y": 230, "width": 200, "height": 20, "text": "어두운 배경의 밝은 글자", "style": { "color": "#f2f4f7", "padding": "17px 16px" } }
+      ]
+    },
+    {
+      "id": "button", "type": "frame", "name": "Button", "component": true, "page": "page-app", "x": 1000, "y": 0, "width": 120, "height": 44,
+      "style": { "background": "#3355ff" }, "layout": { "direction": "row", "gap": 8, "padding": 12, "align": "center", "justify": "center" },
+      "link": { "frame": "signup" },
+      "props": [{ "id": "button-prop-state", "name": "State", "type": "variant", "values": ["Default", "Pressed"] }],
+      "values": { "State": "Default" },
+      "variants": [{ "id": "button-pressed", "values": { "State": "Pressed" }, "overrides": { "button": { "style": { "background": "#2244ee" } } } }],
+      "children": [{ "id": "button-label", "type": "text", "name": "Label", "x": 0, "y": 0, "width": 60, "height": 20, "text": "확인", "style": { "color": "#ffffff", "fontSize": 16 } }]
+    },
+    {
+      "id": "story", "type": "frame", "page": "page-story", "x": 0, "y": 0, "width": 390, "height": 200,
+      "children": [{ "id": "story-line", "type": "text", "x": 0, "y": 0, "width": 300, "height": 20, "text": "선수는 말했다. 감사합니다.", "style": { "color": "#cccccc" } }]
+    }
+  ]
+}

@@ -46,7 +46,15 @@ impl Michelangelo {
             resolve(&self.workspace, out).to_string_lossy().into_owned()
         });
         let design_file = self.file.to_string_lossy();
-        let ctx = ToolContext { design_file: &design_file, guide: GUIDE, export_file: export_file.as_deref() };
+        let rules = fs::read_to_string(self.workspace.join(michelangelo_core::check::RULES_FILE)).ok();
+        let guidelines = fs::read_to_string(self.workspace.join(michelangelo_core::check::GUIDELINES_FILE)).ok();
+        let ctx = ToolContext {
+            design_file: &design_file,
+            guide: GUIDE,
+            export_file: export_file.as_deref(),
+            rules: rules.as_deref(),
+            guidelines: guidelines.as_deref(),
+        };
         let run = || tools::run_tool(name, args, &text, &ctx);
         let outcome = match std::thread::scope(|s| std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, run).map(|h| h.join())) {
             Ok(Ok(outcome)) => outcome,
@@ -107,7 +115,9 @@ impl ServerHandler for Michelangelo {
         if request.uri != GUIDE_URI {
             return Err(McpError::resource_not_found(format!("unknown resource {}", request.uri), None));
         }
-        Ok(ReadResourceResult::new(vec![ResourceContents::text(GUIDE, GUIDE_URI).with_mime_type("text/markdown")]).into())
+        let guidelines = fs::read_to_string(self.workspace.join(michelangelo_core::check::GUIDELINES_FILE)).ok();
+        let text = tools::guide_with_guidelines(GUIDE, guidelines.as_deref());
+        Ok(ReadResourceResult::new(vec![ResourceContents::text(text, GUIDE_URI).with_mime_type("text/markdown")]).into())
     }
 }
 
@@ -147,6 +157,10 @@ mod tests {
                 "delete_layers",
                 "replace_document",
                 "validate",
+                "check_design",
+                "check_accessibility",
+                "check_writing",
+                "fix_issues",
                 "export_html"
             ]
         );
@@ -187,6 +201,40 @@ mod tests {
         let server = Michelangelo::new(ws.to_path_buf()).unwrap();
         assert_eq!(server.call("validate", &json!({})).text, "문제 없음");
         assert!(!server.call("export_html", &json!({})).is_error);
+    }
+
+    #[test]
+    fn checks_read_the_projects_rules_and_guidelines() {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = dir.path();
+        fs::create_dir_all(ws.join("design")).unwrap();
+        let doc = json!({ "version": 2, "nodes": [{ "id": "home", "type": "frame", "x": 0, "y": 0, "width": 390, "height": 800, "children": [
+            { "id": "home-title", "type": "text", "name": "Title", "x": 0, "y": 0, "width": 300, "height": 30, "text": "결제를 클릭하세요.", "style": { "fontSize": 24 } }
+        ] }] });
+        fs::write(design_file(ws), doc.to_string()).unwrap();
+        let server = Michelangelo::new(ws.to_path_buf()).unwrap();
+        assert_eq!(server.call("get_guide", &json!({})).text, GUIDE, "no guidelines file, only the guide");
+
+        fs::write(
+            ws.join("design/guidelines.md"),
+            "# Voice
+
+Short, friendly sentences.",
+        )
+        .unwrap();
+        fs::write(ws.join("design/check-rules.json"), r#"{ "writing": { "dictionary": [{ "find": "클릭하세요", "replace": "눌러 주세요" }] } }"#).unwrap();
+        let guide = server.call("get_guide", &json!({})).text;
+        assert!(guide.starts_with(GUIDE.trim_end()) && guide.ends_with("Short, friendly sentences.\n"), "{guide}");
+
+        let report: Value = serde_json::from_str(&server.call("check_writing", &json!({})).text).unwrap();
+        assert_eq!(report["summary"]["byRule"], json!({ "dictionary": 1, "no-title-period": 1 }));
+        let preview = server.call("fix_issues", &json!({ "dryRun": true }));
+        assert!(preview.text.starts_with("미리보기 2개"), "{}", preview.text);
+        assert_eq!(read(ws)["nodes"][0]["children"][0]["text"], json!("결제를 클릭하세요."), "a preview saves nothing");
+        let fixed = server.call("fix_issues", &json!({ "kind": "writing" }));
+        assert!(!fixed.is_error, "{}", fixed.text);
+        assert_eq!(read(ws)["nodes"][0]["children"][0]["text"], json!("결제를 눌러 주세요"));
+        assert_eq!(server.call("fix_issues", &json!({})).text, "고칠 것이 없습니다");
     }
 
     #[test]

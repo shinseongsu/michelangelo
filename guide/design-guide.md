@@ -30,6 +30,8 @@ Each node:
 | `hover`, `press` | object | While the pointer is over / pressing the layer: `{ "scale": 1.05, "y": -2, "opacity": 0.9, "background": "#222222" }` |
 | `appear` | object | `{ "trigger": "load", "preset": "slideUp" }`; the values are the starting state. See Interactions and motion |
 | `position`, `pin` | string, object | `sticky`, `fixed`, `absolute`, or `relative` instead of the automatic position; see Interactions and motion |
+| `alt` | string | Text alternative of an `image` for screen readers; `""` marks a decorative image. Without it the export reads the layer name. See Checks |
+| `pattern` | string | Screen pattern of a frame, such as `step` or `list`, for the pattern rules in `design/check-rules.json`. See Checks |
 
 ## Video, Lottie, and Rive
 
@@ -307,7 +309,7 @@ A main component (for all its instances) or one instance can change variant on i
 
 ## Text lint (문구 점검)
 
-The editor's 문구 점검 checks that copy fits, like ESLint for text. It renders the design at larger font sizes and with longer copy, then measures every text layer on every page, breakpoint, and variant. Rules are set for the whole document with a top-level `textLint`, and per layer with `lint`:
+The 문구 tab of the editor's 점검 panel checks that copy fits, like ESLint for text. It renders the design at larger font sizes and with longer copy, then measures every text layer on every page, breakpoint, and variant. Rules are set for the whole document with a top-level `textLint`, and per layer with `lint`:
 
 ```json
 {
@@ -327,6 +329,58 @@ The editor's 문구 점검 checks that copy fits, like ESLint for text. It rende
 - On a text layer, `"lint": { "max-lines": 1 }` sets that rule's number for this layer (turning it on as an error if the document has it off); `"lint": { "no-escape": "off" }` or `["warn", 3]` sets it fully.
 - The check never changes the saved copy or fonts. When writing copy, keep it within the layer's `max-lines` and `max-length`.
 
+## Checks (점검)
+
+Three checks read the design and say what to change, like a linter. The MCP tools `check_design`, `check_accessibility`, and `check_writing` return JSON; the editor's 점검 panel shows the same results in its 디자인, 접근성, and 문체 tabs and moves to the layer of each finding.
+
+```json
+{ "key": "token-color@/nodes/0/children/1/style/color", "rule": "token-color", "severity": "warn", "nodeId": "signup-body", "page": "page-app",
+  "path": "nodes[0].children[1].style.color", "message": "…", "current": "#98A2B3", "suggestion": "var(--token-muted)", "token": "muted",
+  "fixable": true, "fix": { "pointer": "/nodes/0/children/1/style/color", "set": "var(--token-muted)" } }
+```
+
+- `nodeId` is the layer as the canvas names it (`<instance id>::<layer id>` inside an instance); `context` names the breakpoint or variant whose override holds the value. `path` and `fix.pointer` say where the value is written in the file.
+- `fixable: true` means the fix keeps the look (a token with the same value) or follows a rule the project wrote, so `fix_issues` applies it without keys. Other findings may still carry a `fix` (a close token, a darker text color, the layer name as `alt`); apply those by giving their `key` to `fix_issues`. `dryRun: true` lists the changes without saving. Keys change when the file changes, so check again before fixing.
+- Both tools take `page` (a canvas page id) and `limit` (default 50 findings; the summary counts all).
+
+**Design (`check_design`).** Hand-written colors (also inside `border`, `boxShadow`, and gradients), corner radii, spacing (`style` padding, margin, and gap, and `layout` gap and padding), and font sizes are compared with the document's tokens. The same value suggests the token (fixable); a close one (a color difference people barely see, or a number within 10%) is listed as `info`. A `layout` number is bound by a binding of the same name in `style`, as described under Design values and themes. The report also has `coverage`, the share of these values bound to tokens for the document and each canvas page, and `candidates`, values used often without a token.
+
+A `number` token may say what it is for with `"use": "radius"`, `"spacing"`, or `"fontSize"` (or a list). Without `use`, words in its id or name decide (`radius`, `space`, `gap`, `font`, `text`, …); a token with none of them is compared with all three.
+
+**Accessibility (`check_accessibility`).** Text contrast follows WCAG 2.x: 4.5:1, or 3:1 for text of 24px and up or bold text of 18.66px and up. It is computed for the light theme and, when tokens have `dark` values, the dark theme, against the backgrounds of the layer's frames and of shapes drawn under it. Text on an image or gradient, outlined text, and text with a shadow are counted as `unknown` for a person to look at. Layers that can be pressed (`link`, `press`, `cursor: pointer`, or tap/press interactions) must be at least 24px on their shorter side and should be 44px. Images need `alt`. Button components (named button, btn, cta, 버튼, or pressable) should have a pressed variant (or `press`) and a disabled variant. Whether copy breaks at larger font sizes is measured on the rendered canvas by the 문구 tab, not by this tool.
+
+**Writing (`check_writing`).** Text layers and `text` in overrides are checked against the rules file: the `dictionary`, sentence `ending` (`haeyo` for 해요체, `hamnida` for 합니다체, with automatic rewrites for common endings), no period at the end of a title or button label (`no-title-period`), and no double spaces between words (`no-double-space`). A text counts as a title when its layer is named title, heading, or 제목, or its font is at least `titleMinFontSize`; as a label when named button, label, tab, chip, or 버튼; copy of several sentences or over 40 characters is body text.
+
+### Rules file
+
+Rules live in `design/check-rules.json` next to the design. Every part is optional; a rule is `"off"`, `"info"`, `"warn"`, `"error"`, or `[severity, value]`:
+
+```json
+{
+  "rules": { "ending": ["warn", "haeyo"], "touch-target": ["warn", 44], "touch-target-min": ["error", 24], "contrast": "error" },
+  "writing": {
+    "titleMinFontSize": 20,
+    "dictionary": [
+      { "find": ["클릭하세요", "클릭해 주세요"], "replace": "눌러 주세요", "note": "Tap, not click, on touch screens." },
+      { "find": "불가능합니다", "replace": "할 수 없어요", "auto": false, "where": "body" }
+    ]
+  },
+  "patterns": { "step": { "primaryAction": "bottom" } },
+  "primaryActionNames": ["primary", "cta", "주요"],
+  "skipPages": ["Story"]
+}
+```
+
+- Rules and defaults: `token-color`, `token-radius`, `token-spacing`, `token-font-size`, and `pattern-primary-action` (`warn`); `contrast` (`error`); `touch-target-min` (`["error", 24]`); `touch-target` (`["warn", 44]`); `image-alt` and `button-states` (`warn`); `dictionary`, `no-title-period`, and `no-double-space` (`warn`); `ending` (`off` until the project picks a style).
+- A dictionary entry's `auto: false` makes its fix a suggestion that is not applied on its own; `where` limits it to `title`, `label`, or `body` copy.
+- `patterns` gives each screen pattern its rule: a frame with `"pattern": "step"` must have its primary action (a layer or instance whose name, id, component, or variant value contains a word from `primaryActionNames`) at the `bottom` (or `top`): last in a column stack, pinned to that side, or in the lowest (highest) quarter of the frame.
+- `skipPages` lists canvas pages (ids or names) the checks leave out, such as story or reference pages.
+- When the file is missing the defaults apply. Mistakes in it are listed as `configErrors`, and the defaults are used for those parts.
+
+### Guidelines file
+
+`design/guidelines.md` holds the project's own design guidelines in plain Markdown: brand, voice and tone, spacing principles, and screen patterns with the reasons behind them. `get_guide` returns it after this guide. Write the rules that a machine can judge into `design/check-rules.json` too, so the checks hold the design to them.
+
 ## Rules
 
 - Keep the existing nodes unless the request says to replace them.
@@ -334,6 +388,7 @@ The editor's 문구 점검 checks that copy fits, like ESLint for text. It rende
 - For a page that adapts to the window, give the top-level frame a `layout` and its sections `"widthMode": "fill"`.
 - Later items in an array are drawn on top of earlier ones.
 - Make each `id` descriptive, for example `pricing-card-1-title`.
+- Prefer token bindings over hand-written colors, radii, spacing, and font sizes, and run the checks after larger edits.
 - Keep the file valid JSON. An invalid file shows an error in the editor, which keeps its last valid state.
 
 ## Extended layout
