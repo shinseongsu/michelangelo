@@ -10,7 +10,7 @@ Each top-level `frame` is one page of the site, except main components and overl
 { "version": 2, "nodes": [] }
 ```
 
-Besides `nodes`, a document may have `pages` (Canvas pages), `tokens` and `theme` (Design values and themes), `notes` (Review notes), and `textLint` (Text lint).
+Besides `nodes`, a document may have `pages` (Canvas pages), `tokens`, `theme`, `tokenCollections`, and `modes` (Design values and themes), `notes` (Review notes), and `textLint` (Text lint).
 
 Each node:
 
@@ -350,7 +350,7 @@ Three checks read the design and say what to change, like a linter. The MCP tool
 
 A `number` token may say what it is for with `"use": "radius"`, `"spacing"`, or `"fontSize"` (or a list). Without `use`, words in its id or name decide (`radius`, `space`, `gap`, `font`, `text`, …); a token with none of them is compared with all three.
 
-**Accessibility (`check_accessibility`).** Text contrast follows WCAG 2.x: 4.5:1, or 3:1 for text of 24px and up or bold text of 18.66px and up. It is computed for the light theme and, when tokens have `dark` values, the dark theme, against the backgrounds of the layer's frames and of shapes drawn under it. Text on an image or gradient, outlined text, and text with a shadow are counted as `unknown` for a person to look at. Layers that can be pressed (`link`, `press`, `cursor: pointer`, or tap/press interactions) must be at least 24px on their shorter side and should be 44px. Images need `alt`. Button components (named button, btn, cta, 버튼, or pressable) should have a pressed variant (or `press`) and a disabled variant. Whether copy breaks at larger font sizes is measured on the rendered canvas by the 문구 tab, not by this tool.
+**Accessibility (`check_accessibility`).** Text contrast follows WCAG 2.x: 4.5:1, or 3:1 for text of 24px and up or bold text of 18.66px and up. It is computed for the light theme and, when tokens have `dark` values, the dark theme (with `tokenCollections`, every combination of the modes of collections that hold color tokens, such as `dark · b`), against the backgrounds of the layer's frames and of shapes drawn under it. Text on an image or gradient, outlined text, and text with a shadow are counted as `unknown` for a person to look at. Layers that can be pressed (`link`, `press`, `cursor: pointer`, or tap/press interactions) must be at least 24px on their shorter side and should be 44px. Images need `alt`. Button components (named button, btn, cta, 버튼, or pressable) should have a pressed variant (or `press`) and a disabled variant. Whether copy breaks at larger font sizes is measured on the rendered canvas by the 문구 tab, not by this tool.
 
 **Writing (`check_writing`).** Text layers and `text` in overrides are checked against the rules file: the `dictionary`, sentence `ending` (`haeyo` for 해요체, `hamnida` for 합니다체, with automatic rewrites for common endings), no period at the end of a title or button label (`no-title-period`), and no double spaces between words (`no-double-space`). A text counts as a title when its layer is named title, heading, or 제목, or its font is at least `titleMinFontSize`; as a label when named button, label, tab, chip, or 버튼; copy of several sentences or over 40 characters is body text.
 
@@ -403,6 +403,7 @@ People leave review notes on layers, and agents read and close them. Notes are t
 ## Design system tools
 
 - `find_usages` answers "where is this used, and what changes if I change it?" for a token (`token`), a main component (`component`), or one variant (`component` with `variant` or `values`). Each use has `nodeId`, `name`, `page`, the JSON `path`, `via` (the style property, or `instance` / `swap`), `context` for a breakpoint or variant override, and `inComponent` when it is inside a main. `affected` lists the components that contain it and their instance counts. Call it before changing or deleting a token or a main component.
+- With `values`, `find_usages` fills the properties you leave out with the main's own values; add `partial: true` to match every variant that has the values you give, whatever its other properties.
 - `find_unused` lists tokens nothing uses, main components without instances, and variants no instance shows, hovers to, or reaches through its interactions.
 - `rename_token` changes a token's id (and `name`) and every `var(--token-<id>)` in the document; `dryRun: true` lists the changes first. Do not rename tokens by editing their id alone.
 - `get_component_spec` returns a main component's spec as JSON (or `format: "markdown"`): `variantAxes`, `variants` with what each changes, `properties` with defaults, `slots`, `parts`, `tokens` with the parts and properties bound to them, `handWritten` values, `size`, `layout`, `states` (pressed, disabled, hover, focus, selected, loading, from variant values and the main's `press` and `hoverVariant`), `behavior`, and `usage`. Use it when turning a component into code.
@@ -410,6 +411,35 @@ People leave review notes on layers, and agents read and close them. Notes are t
 ### Generated frames
 
 `make_token_palette` puts a frame showing every token on the canvas (id `token-palette`), and `make_spec_sheet` a spec sheet for one main component (id `spec-<component id>`) with each variant as an instance. Running them again replaces the frame in place, keeping its position. Such a top-level frame has `"generated": "token-palette"` or `"generated": "component-spec"`: it is drawn on the canvas but is not a site page, and the checks and `find_usages` leave it out. Do not edit a generated frame by hand; make it again instead.
+
+## Versions and review (기록·검토)
+
+Versions of the design live in `design/.history/` next to page.json, not in it. The app keeps one every 5 minutes while it saves (the newest 8 automatic ones, and not more than 512 MB of them) and every named version until someone deletes it; this MCP server keeps one ("AI 편집 전") before its first edit in 5 minutes. Before going back to a version, the current design is kept as a version first.
+
+- `list_versions` lists them, newest first (`id`, `label`, `date` in ms, `automatic`, `size`). `save_version` keeps the design as a named version, for example before a large change.
+- `compare_versions({ from, to? })` compares two versions (`"current"` is the design now, the default `to`) by layer id: layers `added`, `removed`, `moved` (another parent, or another place among its siblings), and `changed` with each field's value before and after (`style.color: "#000" → "#fff"`), the top-level `frames` that changed, and token, mode, page, and note changes in `document`. `nodeId` limits it to one layer and what is inside it; `format: "text"` gives short lines.
+- `restore_version({ id })` puts a version back, byte for byte.
+- A top-level frame a person approved has `"status": "ready"`, `"readyHash"` (a hash of the frame and the components it uses, without its canvas position), and `"readyAt"`. `mark_ready({ id })` sets them (`ready: false` takes them off). When the frame or a component it uses changes, the editor shows 변경됨 on the frame, `get_outline` tags it `검토 완료 후 변경됨`, and every edit tool that changes it says so in the first line of its answer. Tell the person; only a person's approval should mark a frame ready again.
+
+## Code connection
+
+A main component can name the code component it stands for, so `get_code` turns a layer or frame into React (TSX) that uses it:
+
+```json
+"code": {
+  "package": "@acme/ui", "import": "Button", "component": "Button",
+  "props": {
+    "Size": { "prop": "size", "map": { "Small": "sm", "Large": "lg" } },
+    "Label": { "prop": "children" },
+    "Show icon": { "prop": "withIcon" }
+  },
+  "fixed": { "type": "button" }
+}
+```
+
+- `props` is keyed by the main's property names. A variant value goes through `map` (values without an entry stay as they are), text becomes a string prop, a boolean a boolean prop, a swap the JSX of the swapped component, and a slot its content; `"prop": "children"` puts it between the tags. `fixed` props are always written. `import` is the named export (`"default": true` imports the default export), and `component` the JSX tag (`Dialog.Root`), which defaults to `import`.
+- Only main components have `code`; `validate` reports other places as errors and warns about property names or values the component does not have, and design properties without a code prop.
+- `get_code({ nodeId })` writes connected instances as their code components with imports, and everything else as the exported site draws it (a `div` with the same inline style). An instance of a component without `code`, a media layer, and an embedded image get `TODO` comments. Design values stay `var(--token-*)`; use the exported site's `:root` rules with the code.
 
 ## Rules
 
@@ -444,3 +474,25 @@ The document may contain `tokens: [{ "id": "brand", "name": "Brand", "kind": "co
 - `dark` is optional; with `theme: "dark"` a token with `dark` uses it, others keep `value`.
 - Each token becomes the CSS variable `--token-<id>` in the editor, the preview, and the exported HTML (`:root`).
 - `validate` reports token errors with their JSON path (such as `tokens[3].value`) and lists warnings, such as a style that names a token the document does not have.
+
+### Collections and modes
+
+Light and dark are the two modes of one collection, `color`, which every token is in unless it says otherwise. For other sets of values that change together, add collections with their own modes, as in DTCG 2025.10 and Figma variables:
+
+```json
+"tokenCollections": [
+  { "id": "text-scale", "name": "글자 배율", "modes": ["default", "large"] },
+  { "id": "motion", "name": "모션", "modes": ["default", "reduced"], "media": { "reduced": "(prefers-reduced-motion: reduce)" } },
+  { "id": "brand", "name": "브랜드", "modes": ["a", "b"] }
+],
+"modes": { "text-scale": "large", "brand": "a" },
+"tokens": [
+  { "id": "body", "name": "Body", "kind": "number", "collection": "text-scale", "value": 16, "values": { "large": 20 } },
+  { "id": "accent", "name": "Accent", "kind": "color", "collection": "brand", "value": "#1d4ed8", "values": { "b": "#b45309" } }
+]
+```
+
+- A token's `value` is its first mode's value; `values` holds other modes by name, and a mode without one shows `value`. In the `color` collection the mode named `dark` stays in `dark`, so a design that uses only light and dark keeps the format above. A collection may also list `color` to give it more modes; keep `light` first.
+- `theme` picks the shown mode of `color`; `modes` picks it for the others (the first mode when left out). The canvas, the preview, and the checks show the picked modes. Collection and mode ids use letters, digits, `_`, and `-`.
+- In the exported site the picked modes are the `:root` variables. When the document has `tokenCollections`, every mode is also available as `data-mode-<collection>="<mode>"` on the page root, and a mode with a `media` query turns on by itself when the query matches (the dark mode of `color` follows `prefers-color-scheme: dark`). A document without `tokenCollections` exports as before.
+- MCP: `get_tokens` lists collections and every token's value in each mode; `set_token` adds or changes a token and its mode values (`values`, `null` removes one); `set_collection` adds or changes a collection and its modes (removing a mode removes its values); `select_modes` picks the shown modes.
