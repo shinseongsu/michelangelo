@@ -1,12 +1,16 @@
 //! 점검: design checks that read the document and say what to change, like a linter. Three kinds:
 //!
 //! - [`design`] (디자인 점검): values written by hand where a design value (token) exists, token
-//!   coverage per document and canvas page, and screen pattern rules from `design/check-rules.json`.
+//!   coverage per document and canvas page, screen pattern rules from `design/check-rules.json`, and
+//!   layers copied from a main component instead of being instances ([`detached`]).
 //! - [`a11y`] (접근성 점검): WCAG 2.x text contrast in the light and dark theme, touch target size,
-//!   image `alt`, and pressed/disabled variants of button components. Larger fonts breaking layout
+//!   image `alt`, names of links and buttons that show only an icon, and pressed/disabled variants of
+//!   button components. Larger fonts breaking layout
 //!   are measured on the rendered canvas by the editor's 문구 점검 (`src/textCheck.ts`).
 //! - [`writing`] (문체 점검): a replace-this-with-that dictionary, sentence endings (해요체 or
 //!   합니다체), no period after a title, and double spaces, from `design/check-rules.json`.
+//!
+//! A layer's own `lint` setting turns a rule off for it and what is inside it ([`layer`]).
 //!
 //! Every finding names the layer, the JSON path of the value, the current value, and the suggestion.
 //! A finding may carry a [`Fix`]; `safe` fixes do not change how the design looks (a token with the
@@ -16,7 +20,9 @@ pub mod a11y;
 pub mod color;
 pub mod config;
 pub mod design;
+pub mod detached;
 pub mod fix;
+pub mod layer;
 pub mod walk;
 pub mod writing;
 
@@ -112,6 +118,10 @@ pub fn check(doc: &Value, kind: Kind, config: &Config, page: Option<&str>) -> Re
         Kind::Accessibility => a11y::check(doc, config, page),
         Kind::Writing => writing::check(doc, config, page),
     };
+    let off = layer::apply(doc, &mut report.findings, |rule| config.severity(rule));
+    if off > 0 {
+        report.extra.insert("ignoredByLayer".into(), json!(off));
+    }
     let order = |s: Severity| match s {
         Severity::Error => 0,
         Severity::Warn => 1,

@@ -203,6 +203,7 @@ impl Walk<'_> {
         }
         if self.pressable(node) {
             self.target(node, &id, page);
+            self.name(node, &id, page);
         }
         let children: Vec<&Map<String, Value>> = node.get("children").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).collect();
         let stack = node.get("layout").is_some_and(Value::is_object);
@@ -312,6 +313,44 @@ impl Walk<'_> {
         let mut f = Finding::new(rule, severity, id, page, self.loc_of(id), message);
         f.suggestion = Some(format!("{what}를 {}px 이상으로 키우거나 여백(padding)을 넣으세요", short(limit)));
         f.extra.insert("size".into(), json!([js::round(w, 1), js::round(h, 1)]));
+        self.findings.push(f);
+    }
+}
+
+/// Whether a layer gives a screen reader a name: its own `ariaLabel`, visible copy, or an image `alt` inside it.
+fn has_name(node: &Map<String, Value>) -> bool {
+    if hidden(node) {
+        return false;
+    }
+    let filled = |k: &str| node.get(k).and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty());
+    if filled("ariaLabel")
+        || (node.get("type").is_some_and(|t| t == "text") && filled("text"))
+        || (node.get("type").is_some_and(|t| t == "image") && filled("alt"))
+    {
+        return true;
+    }
+    node.get("children").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_object).any(has_name)
+}
+
+impl Walk<'_> {
+    /// A link or button that shows only an icon (no copy, no image `alt`) needs `ariaLabel`.
+    fn name(&mut self, node: &Map<String, Value>, id: &str, page: &str) {
+        let severity = self.config.severity("pressable-name");
+        if severity == Severity::Off || has_name(node) {
+            return;
+        }
+        let label = display_name(node, id);
+        let what = if js::truthy(node.get("link")) { "링크" } else { "버튼" };
+        let message = format!("'{label}' {what}에 글자가 없어 화면 읽기 프로그램이 이름을 읽지 못해요. ariaLabel에 무엇을 하는지 적으세요.");
+        let loc = self.loc_of(id).key("ariaLabel");
+        let mut f = Finding::new("pressable-name", severity, id, page, loc.clone(), message);
+        let raw = js::string(node.get("name"));
+        if meaningful(&raw, id) {
+            f.suggestion = Some(raw.clone());
+            if !id.contains(SEP) && self.raw.contains_key(id) {
+                f.fix = Some(Fix::set(loc, json!(raw)));
+            }
+        }
         self.findings.push(f);
     }
 }

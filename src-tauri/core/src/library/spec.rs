@@ -2,7 +2,15 @@
 //! it. The structure follows the idea of a component spec in public design systems (such as the
 //! ComponentSpec files of an Apache-2.0 design system): variant axes and values, properties,
 //! parts (anatomy), the design values each part is bound to, size and layout, and states. The same
-//! spec can be put on the canvas as a spec sheet frame or written as Markdown.
+//! spec can be put on the canvas as a spec sheet frame or written as Markdown or YAML.
+//!
+//! The spec ends with a checklist ([`checklist`]): text contrast in every variant, the size of what
+//! is pressed, pressed and disabled states, and how much of it uses design values.
+//!
+//! A spec sheet keeps `generatedFrom` (the main's id) and `generatedHash` (a hash of the sheet as it
+//! was made, without its place on the canvas). When the main or its design values change, [`refresh`]
+//! makes the sheet again; a sheet a person changed since (its hash differs) is left alone and named
+//! instead, so hand edits are never overwritten.
 
 use std::collections::BTreeSet;
 
@@ -128,8 +136,13 @@ fn size_of(m: &Map<String, Value>) -> Value {
     Value::Object(o)
 }
 
-/// The spec as JSON. See the module docs.
+/// The spec as JSON, with how many instances use it. See the module docs.
 pub fn component_spec(doc: &Value, key: &str) -> Result<Value, String> {
+    component_spec_with(doc, key, true)
+}
+
+/// The spec; `usage` adds instance counts, which search the whole document.
+pub fn component_spec_with(doc: &Value, key: &str, usage: bool) -> Result<Value, String> {
     let (id, main) = find_main(doc, key)?;
     let at = places(doc);
     let pages = canvas_pages(doc);
@@ -295,7 +308,8 @@ pub fn component_spec(doc: &Value, key: &str) -> Result<Value, String> {
         o["has"] = json!(has);
         states.insert(state.into(), o);
     }
-    let usage = find(doc, &Query::Component { id: id.to_string(), variant: None, values: None, partial: false }, None).ok();
+    let usage = if usage { find(doc, &Query::Component { id: id.to_string(), variant: None, values: None, partial: false }, None).ok() } else { None };
+    let checklist = checklist(doc, id, main, &Value::Object(states.clone()));
     let page_name = pages.iter().find(|(p, _)| *p == page).map(|(_, n)| n.clone()).unwrap_or(Value::Null);
     Ok(json!({
         "id": id,
@@ -313,12 +327,254 @@ pub fn component_spec(doc: &Value, key: &str) -> Result<Value, String> {
         "tokens": tokens_json,
         "handWritten": hand,
         "states": states,
+        "checklist": checklist,
         "behavior": { "hoverVariant": main.get("hoverVariant"), "press": main.get("press"), "interactions": main.get("interactions").and_then(Value::as_array).map_or(0, Vec::len), "transition": main.get("transition") },
         "usage": usage.map(|u| {
             let instances = u["usages"].as_array().map_or(0, |l| l.iter().filter(|x| x["via"] == "instance").count());
             json!({ "instances": instances, "uses": u["count"], "byVariant": u["byVariant"], "throughComponents": u["affected"]["throughComponents"] })
         }),
     }))
+}
+
+/// Words in a main's name or id that make it something people press.
+const PRESSED_WORDS: [&str; 5] = ["button", "btn", "버튼", "cta", "tab"];
+
+fn taps(m: &Map<String, Value>) -> bool {
+    m.get("interactions").and_then(Value::as_array).is_some_and(|l| l.iter().any(|i| matches!(i.get("on").and_then(Value::as_str), Some("tap" | "press"))))
+}
+
+/// The main and the variants as a small document of their own, with the design values, so the
+/// checks see only this component: the main, an instance of each variant (but those in `skip`), and
+/// the components used.
+fn component_doc(doc: &Value, id: &str, main: &Map<String, Value>, skip: &[Value]) -> Value {
+    let mut nodes = Vec::new();
+    let mut own = main.clone();
+    own.shift_remove("page");
+    let own = Value::Object(own);
+    let mut used: Vec<String> = Vec::new();
+    let mut found = Vec::new();
+    crate::review::components_used(&own, &mut found);
+    used.extend(found.iter().map(|s| s.to_string()));
+    let all = doc.get("nodes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    let mut i = 0;
+    let mut extra = Vec::new();
+    while i < used.len() {
+        if used[i] != id {
+            if let Some(m) = crate::doc::find_node(all, &used[i]) {
+                let mut more = Vec::new();
+                crate::review::components_used(m, &mut more);
+                for c in more {
+                    if !used.iter().any(|u| u == c) {
+                        used.push(c.to_string());
+                    }
+                }
+                let mut copy = m.as_object().cloned().unwrap_or_default();
+                copy.shift_remove("page");
+                extra.push(Value::Object(copy));
+            }
+        }
+        i += 1;
+    }
+    nodes.push(own);
+    let (w, h) = (main.get("width").cloned().unwrap_or(json!(0)), main.get("height").cloned().unwrap_or(json!(0)));
+    for v in main.get("variants").and_then(Value::as_array).into_iter().flatten().filter(|v| !skip.contains(&v.get("id").cloned().unwrap_or_default())) {
+        nodes.push(json!({ "id": format!("checklist-{}", js::string(v.get("id"))), "type": "instance", "componentId": id, "variant": v.get("id"), "x": 0, "y": 0, "width": w, "height": h,
+            "widthMode": main.get("widthMode"), "heightMode": main.get("heightMode") }));
+    }
+    nodes.extend(extra);
+    let mut out = Map::new();
+    out.insert("version".into(), json!(2));
+    for k in ["theme", "tokens", "tokenCollections", "modes"] {
+        if let Some(v) = doc.get(k) {
+            out.insert(k.into(), v.clone());
+        }
+    }
+    out.insert("nodes".into(), Value::Array(nodes));
+    Value::Object(out)
+}
+
+fn item(id: &str, label: &str, status: &str, detail: String) -> Value {
+    json!({ "id": id, "label": label, "status": status, "detail": detail })
+}
+
+/// The component's checklist with the default check rules (WCAG AA contrast, 24px and 44px pressed
+/// areas): `[{ id, label, status: ok | warn | fail | unknown | n/a, detail }]`.
+pub fn checklist(doc: &Value, id: &str, main: &Map<String, Value>, states: &Value) -> Value {
+    use crate::check::{check, Config, Kind, Severity};
+    // Disabled controls need no contrast (WCAG 1.4.3), so disabled variants are left out of it.
+    let disabled: Vec<Value> = states["disabled"]["variants"].as_array().cloned().unwrap_or_default();
+    let own = component_doc(doc, id, main, &disabled);
+    let config = Config::default();
+    let a11y = check(&own, Kind::Accessibility, &config, None);
+    let contrast = a11y.extra.get("contrast").cloned().unwrap_or(json!({}));
+    let checked = contrast["checked"].as_u64().unwrap_or(0);
+    let unknown = contrast["unknown"].as_u64().unwrap_or(0);
+    let failing: Vec<f64> = a11y.findings.iter().filter(|f| f.rule == "contrast").filter_map(|f| f.extra.get("ratio").and_then(Value::as_f64)).collect();
+    let views = (1 + main.get("variants").and_then(Value::as_array).map_or(0, Vec::len)).saturating_sub(disabled.len());
+    let in_views = match (views > 1, disabled.is_empty()) {
+        (true, true) => format!("변형 {views}개에서 "),
+        (true, false) => format!("비활성을 뺀 변형 {views}개에서 "),
+        (false, _) => String::new(),
+    };
+    let mut list = vec![if checked + unknown == 0 {
+        item("contrast", "글자 대비", "n/a", "글자가 없어요".into())
+    } else if let Some(low) = failing.iter().copied().reduce(f64::min) {
+        item("contrast", "글자 대비", "fail", format!("{in_views}글자 {}곳이 기준보다 낮아요 (가장 낮은 대비 {}:1)", failing.len(), crate::check::short(low)))
+    } else if unknown > 0 {
+        item("contrast", "글자 대비", "unknown", format!("배경을 알 수 없는 글자 {unknown}곳은 직접 봐 주세요"))
+    } else {
+        item("contrast", "글자 대비", "ok", format!("{in_views}글자 {checked}곳 모두 WCAG AA 이상"))
+    }];
+
+    let words = format!("{} {id}", js::string(main.get("name"))).to_lowercase();
+    let pressed = PRESSED_WORDS.iter().any(|w| words.contains(w)) || taps(main) || js::truthy(main.get("link")) || js::truthy(main.get("press"));
+    if pressed {
+        let (w, h) = (js::finite(main.get("width")).unwrap_or(0.0), js::finite(main.get("height")).unwrap_or(0.0));
+        let hug = |k: &str| main.get(k).is_some_and(|m| m == "hug");
+        let side = match (hug("widthMode"), hug("heightMode")) {
+            (true, _) => h,
+            (false, true) => w,
+            _ => w.min(h),
+        };
+        let shown = crate::check::short(side);
+        list.push(if side < 24.0 {
+            item("touch-target", "누르는 영역", "fail", format!("짧은 쪽이 {shown}px로 최소 24px보다 작아요"))
+        } else if side < 44.0 {
+            item("touch-target", "누르는 영역", "warn", format!("짧은 쪽이 {shown}px로 권장 44px보다 작아요"))
+        } else {
+            item("touch-target", "누르는 영역", "ok", format!("짧은 쪽 {shown}px (권장 44px 이상)"))
+        });
+        let has = |k: &str| states[k]["has"] == json!(true);
+        let missing: Vec<&str> = [("pressed", "눌림"), ("disabled", "비활성")].iter().filter(|(k, _)| !has(k)).map(|(_, l)| *l).collect();
+        list.push(if missing.is_empty() {
+            item("states", "상태", "ok", "눌림·비활성 상태가 있어요".into())
+        } else {
+            item("states", "상태", "warn", format!("{} 상태가 없어요", missing.join("·")))
+        });
+    } else {
+        list.push(item("touch-target", "누르는 영역", "n/a", "누르는 컴포넌트가 아니에요".into()));
+        let found: Vec<&str> = STATE_LABEL.iter().filter(|(k, _)| states[k]["has"] == json!(true)).map(|(_, l)| *l).collect();
+        list.push(item(
+            "states",
+            "상태",
+            "n/a",
+            if found.is_empty() { "누르는 컴포넌트가 아니에요".into() } else { format!("있는 상태: {}", found.join("·")) },
+        ));
+    }
+
+    let mut only_main = own.clone();
+    if let Some(nodes) = only_main.get_mut("nodes").and_then(Value::as_array_mut) {
+        nodes.retain(|n| n.get("type").is_none_or(|t| t != "instance"));
+    }
+    let design = check(&only_main, Kind::Design, &config, None);
+    let doc_cov = design.extra.get("coverage").map(|c| c["document"].clone()).unwrap_or(json!({}));
+    let (mut bound, mut total) = (0, 0);
+    for c in doc_cov.as_object().into_iter().flat_map(|m| m.values()) {
+        bound += c["tokens"].as_u64().unwrap_or(0);
+        total += c["total"].as_u64().unwrap_or(0);
+    }
+    let same = design.findings.iter().filter(|f| f.rule.starts_with("token-") && f.severity != Severity::Info).count();
+    list.push(if total == 0 {
+        item("tokens", "토큰 사용", "n/a", "색·모서리·간격·글자 크기 값이 없어요".into())
+    } else if bound == total {
+        item("tokens", "토큰 사용", "ok", format!("값 {total}곳 모두 토큰이에요"))
+    } else {
+        let rate = (bound as f64 / total as f64 * 100.0).round();
+        let tail = if same > 0 { format!(" (같은 값의 토큰이 있는 곳 {same}곳)") } else { String::new() };
+        item("tokens", "토큰 사용", "warn", format!("토큰 사용률 {rate}% · 직접 쓴 값 {}곳{tail}", total - bound))
+    });
+    Value::Array(list)
+}
+
+const CHECK_STATUS: [(&str, &str); 5] = [("ok", "통과"), ("warn", "확인 필요"), ("fail", "고칠 것"), ("unknown", "직접 확인"), ("n/a", "해당 없음")];
+
+/// The hash a spec sheet keeps of itself: the frame without its place on the canvas.
+pub fn sheet_hash(frame: &Map<String, Value>) -> String {
+    let mut f = frame.clone();
+    for k in ["x", "y", "page", GENERATED_HASH] {
+        f.shift_remove(k);
+    }
+    crate::review::fnv(&js::stringify(&Value::Object(f), 0))
+}
+
+/// The main a sheet was made from.
+pub const GENERATED_FROM: &str = "generatedFrom";
+/// [`sheet_hash`] of a sheet when it was made.
+pub const GENERATED_HASH: &str = "generatedHash";
+
+/// What [`refresh`] did.
+#[derive(Debug, Default)]
+pub struct Refresh {
+    /// The document with the sheets made again, when any were.
+    pub doc: Option<Value>,
+    pub refreshed: Vec<String>,
+    /// Sheets out of date that a person changed, left as they are.
+    pub edited: Vec<String>,
+    /// Sheets whose main component is gone.
+    pub missing: Vec<String>,
+}
+
+impl Refresh {
+    pub fn to_json(&self) -> Value {
+        let mut o = json!({ "refreshed": self.refreshed, "edited": self.edited, "missing": self.missing });
+        if let Some(d) = &self.doc {
+            o["doc"] = d.clone();
+        }
+        o
+    }
+
+    /// One line for an MCP answer, or nothing when nothing happened.
+    pub fn message(&self) -> Option<String> {
+        let mut parts = Vec::new();
+        if !self.refreshed.is_empty() {
+            parts.push(format!("메인 컴포넌트가 바뀌어 스펙 시트를 다시 만들었습니다: {}", self.refreshed.join(", ")));
+        }
+        if !self.edited.is_empty() {
+            parts.push(format!("사람이 고친 스펙 시트는 덮어쓰지 않았습니다 (make_spec_sheet로 다시 만들 수 있어요): {}", self.edited.join(", ")));
+        }
+        (!parts.is_empty()).then(|| parts.join("\n"))
+    }
+}
+
+/// Spec sheets that are out of date: made again in a copy of the document, unless a person edited them.
+pub fn refresh(doc: &Value) -> Refresh {
+    let mut out = Refresh::default();
+    let sheets: Vec<&Map<String, Value>> = doc
+        .get("nodes")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .filter(|n| n.get(super::GENERATED).is_some_and(|g| g == "component-spec") && n.get(GENERATED_HASH).is_some_and(Value::is_string))
+        .collect();
+    if sheets.is_empty() {
+        return out;
+    }
+    let mut next: Option<Value> = None;
+    for n in sheets {
+        let id = js::string(n.get("id"));
+        let stored = js::string(n.get(GENERATED_HASH));
+        let from = js::string(n.get(GENERATED_FROM));
+        let made = match sheet(next.as_ref().unwrap_or(doc), &from, None) {
+            Ok((frame, _)) => frame,
+            Err(_) => {
+                out.missing.push(id);
+                continue;
+            }
+        };
+        if made.get(GENERATED_HASH).and_then(Value::as_str) == Some(stored.as_str()) {
+            continue;
+        }
+        if sheet_hash(n) != stored {
+            out.edited.push(id);
+            continue;
+        }
+        let target = next.get_or_insert_with(|| doc.clone());
+        super::place_generated(target, made);
+        out.refreshed.push(id);
+    }
+    out.doc = next;
+    out
 }
 
 fn short(v: &Value) -> String {
@@ -474,6 +730,19 @@ fn sections(spec: &Value) -> Vec<(String, Vec<String>)> {
         })
         .collect();
     out.push(("상태".into(), states));
+    let checks = list("checklist");
+    if !checks.is_empty() {
+        out.push((
+            "체크리스트".into(),
+            checks
+                .iter()
+                .map(|c| {
+                    let status = CHECK_STATUS.iter().find(|(k, _)| c["status"] == json!(k)).map_or("", |(_, l)| l);
+                    format!("[{status}] {}: {}", short(&c["label"]), short(&c["detail"]))
+                })
+                .collect(),
+        ));
+    }
     let parts = list("parts");
     out.push((
         "구성".into(),
@@ -520,9 +789,14 @@ pub fn markdown(spec: &Value) -> String {
     md
 }
 
+/// The spec as YAML, the same fields as the JSON.
+pub fn yaml(spec: &Value) -> String {
+    format!("# {} — Michelangelo가 디자인 파일에서 만든 컴포넌트 스펙\n{}", short(&spec["name"]), super::yaml::to_yaml(spec))
+}
+
 /// The spec sheet frame for a main component: its variants as real instances, then the spec.
 pub fn sheet(doc: &Value, key: &str, page: Option<&str>) -> Result<(Value, bool), String> {
-    let spec = component_spec(doc, key)?;
+    let spec = component_spec_with(doc, key, false)?;
     let (cid, main) = find_main(doc, key)?;
     let frame_id = format!("spec-{cid}");
     let existing = doc.get("nodes").and_then(Value::as_array).into_iter().flatten().find(|n| n.get("id").is_some_and(|x| *x == json!(frame_id)));
@@ -595,8 +869,8 @@ pub fn sheet(doc: &Value, key: &str, page: Option<&str>) -> Result<(Value, bool)
     }
     let mut children = vec![text(id("title"), "Title", &short(&spec["name"]), 32.0, 700, INK)];
     let about = match spec["description"].as_str() {
-        Some(d) => format!("{d}\n컴포넌트 스펙 · 메인 {cid} · 디자인에서 자동으로 만들었어요. 바꾸면 다시 만드세요."),
-        None => format!("컴포넌트 스펙 · 메인 {cid} · 디자인에서 자동으로 만들었어요. 바꾸면 다시 만드세요."),
+        Some(d) => format!("{d}\n컴포넌트 스펙 · 메인 {cid} · 디자인에서 자동으로 만들었고, 메인이 바뀌면 다시 만들어져요."),
+        None => format!("컴포넌트 스펙 · 메인 {cid} · 디자인에서 자동으로 만들었고, 메인이 바뀌면 다시 만들어져요."),
     };
     children.push(text(id("about"), "About", &about, 14.0, 400, MUTED));
     children.push(section(id("variants"), &format!("변형 {}개", variants.len()), body));
@@ -609,7 +883,13 @@ pub fn sheet(doc: &Value, key: &str, page: Option<&str>) -> Result<(Value, bool)
         t["widthMode"] = json!("fill");
         children.push(section(id(&format!("s{i}")), &title, vec![t]));
     }
-    Ok((sheet_frame(&frame_id, "component-spec", &format!("Spec · {}", short(&spec["name"])), &page, at, 1040.0, children), existing.is_some()))
+    let mut frame = sheet_frame(&frame_id, "component-spec", &format!("Spec · {}", short(&spec["name"])), &page, at, 1040.0, children);
+    if let Some(f) = frame.as_object_mut() {
+        f.insert(GENERATED_FROM.into(), json!(cid));
+        let hash = sheet_hash(f);
+        f.insert(GENERATED_HASH.into(), json!(hash));
+    }
+    Ok((frame, existing.is_some()))
 }
 
 #[cfg(test)]

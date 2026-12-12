@@ -42,7 +42,7 @@ pub fn fnv(s: &str) -> String {
 /// Fields of a frame that do not change how it looks: where it sits on the canvas and its review marks.
 const NOT_CONTENT: [&str; 6] = ["x", "y", "page", "status", "readyHash", "readyAt"];
 
-fn components_used<'a>(node: &'a Value, out: &mut Vec<&'a str>) {
+pub(crate) fn components_used<'a>(node: &'a Value, out: &mut Vec<&'a str>) {
     match node {
         Value::Object(m) => {
             if let Some(c) = m.get("componentId").and_then(Value::as_str) {

@@ -4,7 +4,8 @@
 //! Notes live in the document's top-level `notes` list, so a note stays when its layer is deleted.
 //! The shape is the one the 11-22 build of the editor wrote (`id`, `layer`, `author`, `text`, `date`,
 //! `resolved`, `replies`), so those files keep working; this version adds `resolvedAt`,
-//! `resolvedBy`, and, for a note on an empty spot of the canvas, `page`, `x`, and `y`.
+//! `resolvedBy`, for a note on an empty spot of the canvas, `page`, `x`, and `y`, and `context`, the
+//! breakpoint or variant a note is about (the editor shows the layer in that state).
 //!
 //! ```json
 //! { "id": "note-1", "layer": "signup-title", "author": "민지", "text": "제목을 한 줄로", "date": "2026-12-13T01:02:03Z",
@@ -92,7 +93,7 @@ pub fn note_errors(doc: &Map<String, Value>) -> Vec<String> {
         if !o.get("resolved").is_some_and(Value::is_boolean) {
             out.push(format!("{at}.resolved: true 또는 false여야 합니다"));
         }
-        for k in ["resolvedAt", "resolvedBy", "page"] {
+        for k in ["resolvedAt", "resolvedBy", "page", "context"] {
             if o.get(k).is_some_and(|v| !v.is_string()) {
                 out.push(format!("{at}.{k}: 문자열이어야 합니다"));
             }
@@ -153,6 +154,17 @@ pub fn list(doc: &Value, filter: Filter, page: Option<&str>) -> Value {
         out.insert("status".into(), json!(if resolved { "resolved" } else { "open" }));
         out.insert("page".into(), json!(on));
         out.insert("pageName".into(), names.get(&on).cloned().unwrap_or(Value::Null));
+        if let Some(c) = o.get("context").and_then(Value::as_str) {
+            match context_name(doc, c) {
+                Some((kind, name)) => {
+                    out.insert("contextKind".into(), json!(kind));
+                    out.insert("contextName".into(), json!(name));
+                }
+                None => {
+                    out.insert("contextMissing".into(), json!(true));
+                }
+            }
+        }
         if !layer.is_empty() {
             let leaf = layer.rsplit(SEP).next().unwrap_or(layer);
             match index.get(leaf) {
@@ -169,6 +181,33 @@ pub fn list(doc: &Value, filter: Filter, page: Option<&str>) -> Value {
     json!({ "open": open, "resolved": all.len() - open, "notes": shown })
 }
 
+/// What a breakpoint or variant id names: `("breakpoint", "Phone 390")` or `("variant", "Button · Size=Large")`.
+pub fn context_name(doc: &Value, id: &str) -> Option<(&'static str, String)> {
+    fn walk(list: &[Value], id: &str) -> Option<(&'static str, String)> {
+        for n in list {
+            for b in n.get("breakpoints").and_then(Value::as_array).into_iter().flatten() {
+                if b.get("id").is_some_and(|x| x == id) {
+                    return Some(("breakpoint", format!("{} {}", js::string(b.get("name")), js::string(b.get("width"))).trim().to_string()));
+                }
+            }
+            for v in n.get("variants").and_then(Value::as_array).into_iter().flatten() {
+                if v.get("id").is_some_and(|x| x == id) {
+                    let values: Vec<String> =
+                        v.get("values").and_then(Value::as_object).into_iter().flatten().map(|(k, x)| format!("{k}={}", js::string(Some(x)))).collect();
+                    let owner = n.get("name").and_then(Value::as_str).map_or_else(|| js::string(n.get("id")), str::to_string);
+                    let label = if values.is_empty() { js::string(v.get("name")) } else { values.join(", ") };
+                    return Some(("variant", format!("{owner} · {label}")));
+                }
+            }
+            if let Some(found) = n.get("children").and_then(Value::as_array).and_then(|c| walk(c, id)) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    walk(doc.get("nodes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]), id)
+}
+
 /// A new note. `layer` is a layer id (`<instance>::<layer>` inside an instance) or empty for a spot
 /// on the canvas given by `page`, `x`, and `y`.
 #[derive(Debug, Default, Clone)]
@@ -179,6 +218,8 @@ pub struct NewNote {
     pub page: Option<String>,
     pub x: Option<f64>,
     pub y: Option<f64>,
+    /// Breakpoint or variant id the note is about.
+    pub context: Option<String>,
 }
 
 /// `note-<n>` with the next free number.
@@ -211,6 +252,11 @@ pub fn add(doc: &mut Value, note: NewNote, now: &str) -> Result<String, String> 
             return Err(format!("캔버스 페이지 \"{p}\"을 찾을 수 없습니다"));
         }
     }
+    if let Some(c) = note.context.as_deref().filter(|c| !c.is_empty()) {
+        if context_name(doc, c).is_none() {
+            return Err(format!("브레이크포인트나 베리언트 \"{c}\"을 찾을 수 없습니다"));
+        }
+    }
     let list = notes_mut(doc)?;
     let id = next_id(list);
     let author = if note.author.trim().is_empty() { "AI" } else { note.author.trim() };
@@ -227,6 +273,9 @@ pub fn add(doc: &mut Value, note: NewNote, now: &str) -> Result<String, String> 
     if note.layer.is_empty() {
         o.insert("x".into(), json!(js::round(note.x.unwrap_or(0.0), 0)));
         o.insert("y".into(), json!(js::round(note.y.unwrap_or(0.0), 0)));
+    }
+    if let Some(c) = note.context.filter(|c| !c.is_empty()) {
+        o.insert("context".into(), json!(c));
     }
     list.push(Value::Object(o));
     Ok(id)
@@ -321,6 +370,29 @@ mod tests {
         assert_eq!(list(&doc, Filter::Resolved, None)["notes"].as_array().unwrap().len(), 1);
         reopen(&mut doc, "note-1").unwrap();
         assert!(doc["notes"][0].get("resolvedAt").is_none());
+        assert!(note_errors(doc.as_object().unwrap()).is_empty());
+    }
+
+    #[test]
+    fn replies_and_contexts() {
+        let mut doc = json!({ "version": 2, "nodes": [
+            { "id": "home", "type": "frame", "x": 0, "y": 0, "width": 10, "height": 10, "breakpoints": [{ "id": "home-phone", "name": "Phone", "width": 390 }],
+              "children": [{ "id": "title", "type": "text", "x": 0, "y": 0, "width": 1, "height": 1, "text": "Hi" }] },
+            { "id": "btn", "type": "frame", "name": "Button", "component": true, "x": 0, "y": 0, "width": 10, "height": 10,
+              "props": [{ "id": "p", "name": "Size", "type": "variant", "values": ["S", "L"] }], "values": { "Size": "S" }, "variants": [{ "id": "btn-l", "values": { "Size": "L" } }] }
+        ] });
+        let id = add(&mut doc, NewNote { layer: "title".into(), text: "폰에서 줄바꿈".into(), context: Some("home-phone".into()), ..Default::default() }, "T1")
+            .unwrap();
+        add(&mut doc, NewNote { layer: "btn".into(), text: "큰 버튼 글자".into(), context: Some("btn-l".into()), ..Default::default() }, "T1").unwrap();
+        assert!(add(&mut doc, NewNote { layer: "title".into(), text: "x".into(), context: Some("nope".into()), ..Default::default() }, "T").is_err());
+        reply(&mut doc, &id, "민지", "  어디요? ", "T2").unwrap();
+        assert!(reply(&mut doc, &id, "", " ", "T2").is_err());
+        assert_eq!(doc["notes"][0]["replies"], json!([{ "author": "민지", "text": "어디요?", "date": "T2" }]));
+        assert_eq!(doc["notes"][0]["resolved"], json!(false));
+        let listed = list(&doc, Filter::All, None);
+        assert_eq!(listed["notes"][0]["contextName"], json!("Phone 390"));
+        assert_eq!(listed["notes"][1]["contextKind"], json!("variant"));
+        assert_eq!(listed["notes"][1]["contextName"], json!("Button · Size=L"));
         assert!(note_errors(doc.as_object().unwrap()).is_empty());
     }
 

@@ -23,6 +23,16 @@ pub struct ToolContext<'a> {
     pub guidelines: Option<&'a str>,
     /// The project's versions (`design/.history`), for the version tools.
     pub history: Option<&'a (dyn crate::review::History + Sync)>,
+    /// What only the host can do: read other design folders, and ask the open app to check the site.
+    pub host: Option<&'a (dyn Host + Sync)>,
+}
+
+/// What the MCP server does outside this crate.
+pub trait Host {
+    /// The design files (`design/page.json`) inside a folder a person named, never outside it.
+    fn designs_in(&self, folder: &str) -> Result<Vec<crate::library::external::Design>, String>;
+    /// Runs axe-core on the exported site in the open app and returns its report.
+    fn check_site(&self, args: &Value) -> Result<Value, String>;
 }
 
 /// The format guide followed by the project's own guidelines, when it has them.
@@ -77,8 +87,8 @@ pub fn tools() -> Vec<Value> {
         tool(
             "get_guide",
             "디자인 파일 형식 안내",
-            "Returns the Michelangelo design format guide (layers, stacks, components, variants, breakpoints, interactions), followed by the project's own guidelines (design/guidelines.md) when it has them. Read it before editing.",
-            obj(json!({}), &[]),
+            "Returns the Michelangelo design format guide (layers, stacks, components, variants, breakpoints, interactions), followed by the project's own guidelines (design/guidelines.md) when it has them. Read it before editing. section returns one section by its heading (or the start of it, such as \"Checks\" or \"Review notes\"), from the guide or the guidelines; section \"list\" lists the headings.",
+            obj(json!({ "section": { "type": "string", "description": "A heading, or \"list\" for the list of headings; default the whole guide" } }), &[]),
             read_only(),
         ),
         tool(
@@ -186,6 +196,34 @@ pub fn tools() -> Vec<Value> {
             "Exports the site (each top-level frame is a page; breakpoints become media queries) to one HTML file and returns its path.",
             obj(json!({ "path": { "type": "string", "description": "Output file; default <workspace>/site.html" }, "startPage": str_ }), &[]),
             None,
+        ),
+        tool(
+            "check_site",
+            "내보낸 사이트 접근성 점검",
+            "Runs axe-core (the open-source accessibility engine) on the exported site, page by page, and maps each problem back to its layer: rule, impact, help text and link, and for each element nodeId, page, and the HTML. axe-core needs a real browser, so this asks the Michelangelo app to run it in its window: the app must be open on this same project folder, or the call fails after a few seconds and nothing is checked. It complements check_accessibility, which reads the design file and works without the app.",
+            obj(
+                json!({
+                    "page": { "type": "string", "description": "Site page (top-level frame) id; default every page" },
+                    "timeoutSeconds": { "type": "integer", "minimum": 5, "description": "How long to wait for the app; default 180" },
+                }),
+                &[],
+            ),
+            read_only(),
+        ),
+        tool(
+            "find_external_usages",
+            "다른 디자인 파일에서 찾기",
+            "Finds where other design files on this computer use this design's token (token id) or main component (component id; matched by id, else by name): give folder, an absolute path the person named. Only design/page.json files inside that folder (a few levels deep) are read, never through symbolic links or outside it. Each file says whether it defines the token or component, whether its value (or the component's layer structure) is the same as here, and its uses with nodeId, page, and path.",
+            obj(
+                json!({
+                    "folder": { "type": "string", "description": "Absolute path of a folder to search" },
+                    "token": str_,
+                    "component": str_,
+                    "limit": { "type": "integer", "minimum": 0, "description": "Uses listed per file; default 20 (counts include all)" },
+                }),
+                &["folder"],
+            ),
+            read_only(),
         ),
     ];
     list.extend(crate::library::tools::defs());
@@ -398,6 +436,15 @@ pub(crate) fn mutate(doc: Option<&Value>, errors: &[String], change: impl FnOnce
         Ok(m) => m,
         Err(e) => return fail(e),
     };
+    // Spec sheets of a main component this edit changed are made again (not ones a person edited).
+    let refreshed = crate::library::spec::refresh(&next);
+    if let Some(d) = refreshed.doc.clone() {
+        next = d;
+    }
+    let message = match refreshed.message() {
+        Some(m) => format!("{message}\n{m}"),
+        None => message,
+    };
     let text = js::file_text(&next);
     let checked = parse_doc(&text);
     match checked.doc {
@@ -433,7 +480,14 @@ pub fn run_tool(name: &str, args: &Value, file_text: &str, ctx: &ToolContext) ->
         return fail(format!("잘못된 인자입니다:\n{}", bad.join("\n")));
     }
     if name == "get_guide" {
-        return ok(guide_with_guidelines(ctx.guide, ctx.guidelines));
+        return match a.get("section").and_then(Value::as_str).map(str::trim) {
+            None | Some("") => ok(guide_with_guidelines(ctx.guide, ctx.guidelines)),
+            Some("list") => ok(crate::guide::outline(ctx.guide, ctx.guidelines)),
+            Some(wanted) => match crate::guide::section(ctx.guide, ctx.guidelines, wanted) {
+                Ok(text) => ok(text),
+                Err(e) => fail(e),
+            },
+        };
     }
     let parsed = parse_doc(file_text);
     let doc = parsed.doc.as_ref();
@@ -632,7 +686,34 @@ pub fn run_tool(name: &str, args: &Value, file_text: &str, ctx: &ToolContext) ->
                 ..Default::default()
             }
         }
-        _ => crate::library::tools::run(name, &a, doc, errors)
+        "find_external_usages" => {
+            let Some(doc) = doc else { return fail(errors.join("\n")) };
+            let Some(host) = ctx.host else { return fail("이 환경에서는 다른 폴더를 읽을 수 없습니다") };
+            let query = match crate::library::usages::Query::from_args(&a) {
+                Ok(q) => q,
+                Err(e) => return fail(e),
+            };
+            let designs = match host.designs_in(&arg_str("folder").unwrap_or_default()) {
+                Ok(d) => d,
+                Err(e) => return fail(e),
+            };
+            let limit = a.get("limit").and_then(Value::as_u64).map_or(20, |l| l as usize);
+            match crate::library::external::external_usages(doc, &query, &designs, limit) {
+                Ok(v) => ok(js::stringify(&v, 2)),
+                Err(e) => fail(e),
+            }
+        }
+        "check_site" => {
+            if doc.is_none() {
+                return fail(errors.join("\n"));
+            }
+            let Some(host) = ctx.host else { return fail("앱에 연결할 수 없는 환경입니다") };
+            match host.check_site(&a) {
+                Ok(v) => ok(js::stringify(&v, 2)),
+                Err(e) => fail(e),
+            }
+        }
+        _ => crate::library::tools::run(name, &a, doc, errors, ctx.rules)
             .or_else(|| crate::review::tools::run(name, &a, doc, errors, file_text, ctx.history.map(|h| h as &dyn crate::review::History)))
             .or_else(|| crate::code::tools::run(name, &a, doc, errors))
             .unwrap_or_else(|| fail(format!("알 수 없는 도구: {name}"))),

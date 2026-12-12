@@ -297,6 +297,32 @@
       "has": false
     }
   },
+  "checklist": [
+    {
+      "id": "contrast",
+      "label": "글자 대비",
+      "status": "fail",
+      "detail": "비활성을 뺀 변형 4개에서 글자 3곳이 기준보다 낮아요 (가장 낮은 대비 2.61:1)"
+    },
+    {
+      "id": "touch-target",
+      "label": "누르는 영역",
+      "status": "warn",
+      "detail": "짧은 쪽이 40px로 권장 44px보다 작아요"
+    },
+    {
+      "id": "states",
+      "label": "상태",
+      "status": "ok",
+      "detail": "눌림·비활성 상태가 있어요"
+    },
+    {
+      "id": "tokens",
+      "label": "토큰 사용",
+      "status": "warn",
+      "detail": "토큰 사용률 50% · 직접 쓴 값 4곳"
+    }
+  ],
   "behavior": {
     "hoverVariant": null,
     "press": {

@@ -84,7 +84,7 @@ fn unknown_collections_and_modes_are_errors() {
 
 #[test]
 fn mcp_tools_read_and_edit_modes() {
-    let ctx = ToolContext { design_file: "/ws/design/page.json", guide: "", export_file: None, rules: None, guidelines: None, history: None };
+    let ctx = ToolContext { design_file: "/ws/design/page.json", guide: "", export_file: None, rules: None, guidelines: None, history: None, host: None };
     let start = js::file_text(&json!({ "version": 2, "nodes": [], "tokens": [{ "id": "bg", "name": "Bg", "kind": "color", "value": "#fff" }] }));
     let call = |name: &str, args: Value, text: &str| {
         let out = run_tool(name, &args, text, &ctx);

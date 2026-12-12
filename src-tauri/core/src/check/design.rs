@@ -1,6 +1,7 @@
 //! 디자인 점검: values written by hand where a design value (token) has the same or a close value,
 //! how much of the document uses tokens (coverage), values that repeat often enough to become tokens,
-//! and screen pattern rules (where a screen's primary action goes).
+//! screen pattern rules (where a screen's primary action goes), and frames that copy a main
+//! component instead of being an instance of it ([`super::detached`]).
 
 use std::collections::HashMap;
 
@@ -499,6 +500,7 @@ pub fn check(doc: &Value, config: &Config, page: Option<&str>) -> Report {
         check_spot(&mut ctx, &spot);
     }
     check_patterns(doc, config, page, &mut ctx.findings);
+    super::detached::check(doc, config, page, &mut ctx.findings);
     let mut report = Report { findings: ctx.findings, extra: Map::new() };
     let pages: Vec<Value> = canvas_pages(doc)
         .into_iter()

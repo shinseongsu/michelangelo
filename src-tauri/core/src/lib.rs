@@ -20,6 +20,10 @@
 //!   editor's 점검 panel (Tauri commands `design_check` and `design_fix`) both run it, with the
 //!   project's `design/check-rules.json`. Only 문구 점검, which measures the rendered canvas, stays in
 //!   TypeScript; the panel shows its large-text results next to the accessibility check.
+//!   A layer's `lint` turns rules off for itself ([`check::layer`]); [`check::detached`] finds layers
+//!   copied from a component. The exported site is checked with axe-core in the app's window, not
+//!   here: axe-core needs a browser, so the MCP tool `check_site` asks the open app (through
+//!   [`tools::Host`] and `michelangelo-shared`'s `site_check` files).
 //! - [`library`] holds the design system as a whole: review notes (`notes`), where tokens and
 //!   components are used and what nothing uses, renaming a token with its references, and frames made
 //!   from the design system (token palette, component spec sheet; top-level frames with `generated`,
@@ -32,6 +36,9 @@
 //!   [`library::token_modes`] the MCP tools that edit them. [`review`] compares versions of the
 //!   design (the version files live in `design/.history`, kept by `michelangelo-shared`) and marks
 //!   reviewed frames; [`code`] connects main components to code components and writes React.
+//! - [`guide`] returns one section of the guide or the project's guidelines (`get_guide({ section })`).
+//!   [`library::report`] sums up the design system, and [`library::external`] reads other design files
+//!   the host found in a folder a person named (the host keeps to that folder).
 //!
 //! # Same results as before
 //!
@@ -53,6 +60,7 @@ pub mod components;
 pub mod css;
 pub mod doc;
 pub mod export;
+pub mod guide;
 pub mod js;
 pub mod layout;
 pub mod library;

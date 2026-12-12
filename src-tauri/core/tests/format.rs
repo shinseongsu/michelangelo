@@ -6,8 +6,15 @@ use michelangelo_core::tools::{run_tool, ToolContext};
 use michelangelo_core::{doc_warnings, export_html, parse_doc};
 use serde_json::{json, Map, Value};
 
-const CTX: ToolContext =
-    ToolContext { design_file: "/ws/design/page.json", guide: "GUIDE", export_file: Some("/ws/site.html"), rules: None, guidelines: None, history: None };
+const CTX: ToolContext = ToolContext {
+    design_file: "/ws/design/page.json",
+    guide: "GUIDE",
+    export_file: Some("/ws/site.html"),
+    rules: None,
+    guidelines: None,
+    history: None,
+    host: None,
+};
 
 fn base() -> Value {
     json!({ "direction": "column", "gap": 8, "padding": 16, "align": "start", "justify": "start" })

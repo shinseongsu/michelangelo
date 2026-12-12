@@ -4,9 +4,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use std::time::Duration;
+
+use michelangelo_core::library::external::Design;
 use michelangelo_core::tools::{self, Outcome, ToolContext};
 use michelangelo_shared::history::FileHistory;
-use michelangelo_shared::{atomic_write, design_file, seed_mcp, workspace_dir, GUIDE};
+use michelangelo_shared::{atomic_write, design_file, designs, seed_mcp, site_check, workspace_dir, GUIDE};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
     ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, Resource, ResourceContents, ServerCapabilities, ServerConfig, Tool,
@@ -50,6 +53,7 @@ impl Michelangelo {
         let rules = fs::read_to_string(self.workspace.join(michelangelo_core::check::RULES_FILE)).ok();
         let guidelines = fs::read_to_string(self.workspace.join(michelangelo_core::check::GUIDELINES_FILE)).ok();
         let history = FileHistory::new(&self.workspace);
+        let host = Host { workspace: &self.workspace, file: &self.file };
         let ctx = ToolContext {
             design_file: &design_file,
             guide: GUIDE,
@@ -57,6 +61,7 @@ impl Michelangelo {
             rules: rules.as_deref(),
             guidelines: guidelines.as_deref(),
             history: Some(&history),
+            host: Some(&host),
         };
         let run = || tools::run_tool(name, args, &text, &ctx);
         let outcome = match std::thread::scope(|s| std::thread::Builder::new().stack_size(STACK).spawn_scoped(s, run).map(|h| h.join())) {
@@ -79,6 +84,24 @@ impl Michelangelo {
             }
         }
         outcome
+    }
+}
+
+/// What the tools need of this machine: other design folders, and the open app for `check_site`.
+struct Host<'a> {
+    workspace: &'a Path,
+    file: &'a Path,
+}
+
+impl tools::Host for Host<'_> {
+    fn designs_in(&self, folder: &str) -> Result<Vec<Design>, String> {
+        let found = designs::find_designs(&designs::expand_home(folder.trim()), Some(self.file))?;
+        Ok(found.iter().map(|f| Design { file: f.relative.clone(), text: designs::read_design(f) }).collect())
+    }
+
+    fn check_site(&self, args: &Value) -> Result<Value, String> {
+        let timeout = args.get("timeoutSeconds").and_then(Value::as_u64).unwrap_or(180);
+        site_check::ask(self.workspace, args, Duration::from_secs(4), Duration::from_secs(timeout))
     }
 }
 
@@ -169,15 +192,19 @@ mod tests {
                 "check_writing",
                 "fix_issues",
                 "export_html",
+                "check_site",
+                "find_external_usages",
                 "get_notes",
                 "add_note",
                 "resolve_note",
+                "reply_note",
                 "find_usages",
                 "find_unused",
                 "rename_token",
                 "make_token_palette",
                 "get_component_spec",
                 "make_spec_sheet",
+                "report_design_system",
                 "get_tokens",
                 "set_token",
                 "set_collection",
@@ -289,6 +316,40 @@ Short, friendly sentences.",
         assert!(!fixed.is_error, "{}", fixed.text);
         assert_eq!(read(ws)["nodes"][0]["children"][0]["text"], json!("결제를 눌러 주세요"));
         assert_eq!(server.call("fix_issues", &json!({})).text, "고칠 것이 없습니다");
+    }
+
+    #[test]
+    fn other_folders_and_the_site_check_need_the_host() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let ws = root.join("ws");
+        fs::create_dir_all(ws.join("design")).unwrap();
+        let doc = json!({ "version": 2, "tokens": [{ "id": "brand", "name": "Brand", "kind": "color", "value": "#3355ff" }], "nodes": [
+            { "id": "home", "type": "frame", "x": 0, "y": 0, "width": 10, "height": 10, "style": { "background": "var(--token-brand)" } }] });
+        fs::write(design_file(&ws), doc.to_string()).unwrap();
+        let server = Michelangelo::new(ws.clone()).unwrap();
+        let others = root.join("others");
+        fs::create_dir_all(others.join("shop/design")).unwrap();
+        fs::copy(design_file(&ws), others.join("shop/design/page.json")).unwrap();
+        fs::create_dir_all(root.join("secret/design")).unwrap();
+        fs::copy(design_file(&ws), root.join("secret/design/page.json")).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(root.join("secret"), others.join("link")).unwrap();
+        let token = "brand";
+        let found = server.call("find_external_usages", &json!({ "folder": others.to_string_lossy(), "token": token }));
+        assert!(!found.is_error, "{}", found.text);
+        let found: Value = serde_json::from_str(&found.text).unwrap();
+        assert_eq!(found["searched"], json!(1), "the linked folder is not followed: {found}");
+        assert_eq!(found["files"][0]["file"], json!("shop/design/page.json"));
+        assert_eq!(found["files"][0]["sameValue"], json!(true));
+        assert!(server.call("find_external_usages", &json!({ "folder": "relative", "token": token })).is_error);
+
+        // No app has this project open: the check stops after a few seconds and says why.
+        let started = std::time::Instant::now();
+        let site = server.call("check_site", &json!({}));
+        assert!(site.is_error && site.text.contains("열고 있지 않아"), "{}", site.text);
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(fs::read_dir(ws.join(site_check::DIR)).unwrap().count(), 0);
     }
 
     #[test]

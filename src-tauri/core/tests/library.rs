@@ -148,8 +148,15 @@ fn spec_json_markdown_and_sheet() {
 #[test]
 fn notes_through_the_mcp_tools() {
     let mut text = read("library.json");
-    let ctx =
-        ToolContext { design_file: "/ws/design/page.json", guide: "GUIDE", export_file: Some("/ws/site.html"), rules: None, guidelines: None, history: None };
+    let ctx = ToolContext {
+        design_file: "/ws/design/page.json",
+        guide: "GUIDE",
+        export_file: Some("/ws/site.html"),
+        rules: None,
+        guidelines: None,
+        history: None,
+        host: None,
+    };
     let call = |name: &str, args: Value, text: &str| run_tool(name, &args, text, &ctx);
 
     let open: Value = serde_json::from_str(&call("get_notes", json!({}), &text).text).unwrap();
@@ -184,8 +191,15 @@ fn notes_through_the_mcp_tools() {
 #[test]
 fn design_system_tools_through_mcp() {
     let text = read("library.json");
-    let ctx =
-        ToolContext { design_file: "/ws/design/page.json", guide: "GUIDE", export_file: Some("/ws/site.html"), rules: None, guidelines: None, history: None };
+    let ctx = ToolContext {
+        design_file: "/ws/design/page.json",
+        guide: "GUIDE",
+        export_file: Some("/ws/site.html"),
+        rules: None,
+        guidelines: None,
+        history: None,
+        host: None,
+    };
     let call = |name: &str, args: Value, text: &str| run_tool(name, &args, text, &ctx);
     let usages: Value = serde_json::from_str(&call("find_usages", json!({ "component": "button", "values": { "State": "Disabled" } }), &text).text).unwrap();
     assert_eq!(usages["count"], json!(1));

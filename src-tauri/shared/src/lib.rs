@@ -5,8 +5,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+pub mod designs;
 pub mod history;
 pub mod recent;
+pub mod site_check;
 
 /// The design format guide agents read. The app writes it to `.michelangelo/guide.md` in each project.
 pub const GUIDE: &str = include_str!("../../../guide/design-guide.md");

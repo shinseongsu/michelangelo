@@ -2,18 +2,23 @@
 //! variants are used and what a change would touch ([`usages`]), renaming a token with every
 //! reference ([`rename`]), and frames generated from the design system: a token palette
 //! ([`palette`]) and a component spec sheet ([`spec`], which also gives the spec as JSON and
-//! Markdown). [`tools`] holds the MCP tools for all of them; the editor calls [`run`].
+//! Markdown or YAML, with a checklist; sheets are made again when their component changes). [`report`]
+//! sums up the design system in one answer, and [`external`] finds this design's tokens and components
+//! in other design files. [`tools`] holds the MCP tools for all of them; the editor calls [`run`].
 //!
 //! Everything here is computed when asked, from the document as saved, so a large design costs
 //! nothing until a person or an agent asks.
 
+pub mod external;
 pub mod notes;
 pub mod palette;
 pub mod rename;
+pub mod report;
 pub mod spec;
 pub mod token_modes;
 pub mod tools;
 pub mod usages;
+pub mod yaml;
 
 use std::collections::HashMap;
 
@@ -142,6 +147,9 @@ pub fn run(doc: &Value, op: &str, args: &Value) -> Result<Value, String> {
         }
         "spec" => spec::component_spec(doc, s("id").unwrap_or_default()),
         "spec_markdown" => Ok(json!({ "markdown": spec::markdown(&spec::component_spec(doc, s("id").unwrap_or_default())?) })),
+        "spec_yaml" => Ok(json!({ "yaml": spec::yaml(&spec::component_spec(doc, s("id").unwrap_or_default())?) })),
+        "refresh_specs" => Ok(spec::refresh(doc).to_json()),
+        "report" => Ok(report::report(doc, s("rules"))),
         "spec_sheet" => {
             let (frame, replaced) = spec::sheet(doc, s("id").unwrap_or_default(), s("page"))?;
             Ok(json!({ "frame": frame, "replaced": replaced }))

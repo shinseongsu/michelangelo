@@ -65,6 +65,7 @@ fn mcp_check_tools_report_and_fix() {
         rules: Some(&rules),
         guidelines: Some("# Brand\n\nPrimary actions sit at the bottom."),
         history: None,
+        host: None,
     };
     let guide = run_tool("get_guide", &json!({}), &text, &ctx);
     assert!(

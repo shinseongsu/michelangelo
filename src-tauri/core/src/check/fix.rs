@@ -146,6 +146,12 @@ pub fn apply_fixes(doc: &mut Value, fixes: &[&Fix]) -> Vec<Applied> {
                     None => return skip("값이 있던 곳이 바뀌었습니다"),
                 }
             }
+            // A whole layer in a list (a copied layer becoming an instance) is replaced in place.
+            if let (Seg::Index(i), FixOp::Set(v), Some(list)) = (last, &fix.op, target.as_array_mut()) {
+                let Some(slot) = list.get_mut(*i) else { return skip("값이 있던 곳이 바뀌었습니다") };
+                let before = std::mem::replace(slot, v.clone());
+                return Applied { path, before: Some(before), after: Some(v.clone()), skipped: None };
+            }
             let Some(parent) = target.as_object_mut() else { return skip("값이 있던 곳이 바뀌었습니다") };
             let Seg::Key(key) = last else { return skip("위치가 올바르지 않습니다") };
             let before = parent.get(key).cloned();

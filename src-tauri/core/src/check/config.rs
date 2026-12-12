@@ -50,16 +50,18 @@ const fn rule(id: &'static str, kind: Kind, severity: Severity, value: RuleValue
     RuleInfo { id, kind, severity, value, label }
 }
 
-pub const RULES: [RuleInfo; 14] = [
+pub const RULES: [RuleInfo; 16] = [
     rule("token-color", Kind::Design, Severity::Warn, RuleValue::None, "색을 직접 쓰지 않고 색 토큰 쓰기"),
     rule("token-radius", Kind::Design, Severity::Warn, RuleValue::None, "모서리 값에 토큰 쓰기"),
     rule("token-spacing", Kind::Design, Severity::Warn, RuleValue::None, "간격·여백에 토큰 쓰기"),
     rule("token-font-size", Kind::Design, Severity::Warn, RuleValue::None, "글자 크기에 토큰 쓰기"),
     rule("pattern-primary-action", Kind::Design, Severity::Warn, RuleValue::None, "화면 패턴에 맞는 주요 버튼 위치"),
+    rule("component-detached", Kind::Design, Severity::Warn, RuleValue::None, "메인 컴포넌트와 같은 모양인데 인스턴스가 아닌 레이어"),
     rule("contrast", Kind::Accessibility, Severity::Error, RuleValue::None, "글자 대비 WCAG AA (4.5:1, 큰 글씨 3:1)"),
     rule("touch-target-min", Kind::Accessibility, Severity::Error, RuleValue::Num(24.0), "누르는 영역 최소 크기 (px)"),
     rule("touch-target", Kind::Accessibility, Severity::Warn, RuleValue::Num(44.0), "누르는 영역 권장 크기 (px)"),
     rule("image-alt", Kind::Accessibility, Severity::Warn, RuleValue::None, "이미지 대체 텍스트(alt)"),
+    rule("pressable-name", Kind::Accessibility, Severity::Error, RuleValue::None, "아이콘만 있는 링크·버튼의 이름(ariaLabel)"),
     rule("button-states", Kind::Accessibility, Severity::Warn, RuleValue::None, "버튼 컴포넌트의 눌림·비활성 상태"),
     rule("dictionary", Kind::Writing, Severity::Warn, RuleValue::None, "바꿀 말 사전"),
     rule("ending", Kind::Writing, Severity::Off, RuleValue::Str("haeyo"), "문장 끝맺음 (haeyo: 해요체, hamnida: 합니다체)"),

@@ -86,7 +86,8 @@ fn code_fields_are_checked() {
 #[test]
 fn versions_compare_restore_and_review_marks() {
     let history = Memory::default();
-    let ctx = ToolContext { design_file: "/ws/design/page.json", guide: "", export_file: None, rules: None, guidelines: None, history: Some(&history) };
+    let ctx =
+        ToolContext { design_file: "/ws/design/page.json", guide: "", export_file: None, rules: None, guidelines: None, history: Some(&history), host: None };
     let call = |name: &str, args: Value, text: &str| {
         let out = run_tool(name, &args, text, &ctx);
         assert!(!out.is_error, "{name}: {}", out.text);

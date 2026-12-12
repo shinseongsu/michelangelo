@@ -257,6 +257,9 @@ impl Renderer<'_> {
         if !is_page {
             attrs.push(format!("data-id=\"{}\"", esc(&js::string(node.get("id")))));
         }
+        if let Some(label) = node.get("ariaLabel").and_then(Value::as_str).filter(|l| !l.trim().is_empty()) {
+            attrs.push(format!("aria-label=\"{}\"", esc(label)));
+        }
         if is_page {
             let pt = js::nullish(node.get("pageTransition")).or(self.doc.get("pageTransition"));
             if let Some(pt) = pt.filter(|p| js::truthy(Some(p))) {

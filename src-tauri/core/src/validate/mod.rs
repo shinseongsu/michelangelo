@@ -263,6 +263,9 @@ impl<'a> Validator<'a> {
         if node.get("slot").is_some_and(|s| !s.is_string()) {
             self.errors.push(format!("{where_}: slot은 문자열이어야 합니다"));
         }
+        if node.get("ariaLabel").is_some_and(|s| !s.is_string()) {
+            self.errors.push(format!("{where_}: ariaLabel은 문자열이어야 합니다"));
+        }
         if node.get("description").is_some_and(|s| !s.is_string()) {
             self.errors.push(format!("{where_}: description은 문자열이어야 합니다"));
         }
@@ -579,6 +582,7 @@ pub fn doc_warnings(doc: &Value) -> Vec<String> {
     out.extend(layout_warnings(map.get("nodes")));
     out.extend(missing_token_refs(map));
     out.extend(crate::code::code_warnings(map));
+    out.extend(crate::check::layer::lint_warnings(doc));
     out
 }
 

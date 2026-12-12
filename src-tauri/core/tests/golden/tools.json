@@ -2,10 +2,15 @@
  {
   "name": "get_guide",
   "title": "디자인 파일 형식 안내",
-  "description": "Returns the Michelangelo design format guide (layers, stacks, components, variants, breakpoints, interactions), followed by the project's own guidelines (design/guidelines.md) when it has them. Read it before editing.",
+  "description": "Returns the Michelangelo design format guide (layers, stacks, components, variants, breakpoints, interactions), followed by the project's own guidelines (design/guidelines.md) when it has them. Read it before editing. section returns one section by its heading (or the start of it, such as \"Checks\" or \"Review notes\"), from the guide or the guidelines; section \"list\" lists the headings.",
   "inputSchema": {
    "type": "object",
-   "properties": {},
+   "properties": {
+    "section": {
+     "type": "string",
+     "description": "A heading, or \"list\" for the list of headings; default the whole guide"
+    }
+   },
    "required": [],
    "additionalProperties": false
   },
@@ -344,9 +349,65 @@
   }
  },
  {
+  "name": "check_site",
+  "title": "내보낸 사이트 접근성 점검",
+  "description": "Runs axe-core (the open-source accessibility engine) on the exported site, page by page, and maps each problem back to its layer: rule, impact, help text and link, and for each element nodeId, page, and the HTML. axe-core needs a real browser, so this asks the Michelangelo app to run it in its window: the app must be open on this same project folder, or the call fails after a few seconds and nothing is checked. It complements check_accessibility, which reads the design file and works without the app.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "page": {
+     "type": "string",
+     "description": "Site page (top-level frame) id; default every page"
+    },
+    "timeoutSeconds": {
+     "type": "integer",
+     "minimum": 5,
+     "description": "How long to wait for the app; default 180"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
+  "name": "find_external_usages",
+  "title": "다른 디자인 파일에서 찾기",
+  "description": "Finds where other design files on this computer use this design's token (token id) or main component (component id; matched by id, else by name): give folder, an absolute path the person named. Only design/page.json files inside that folder (a few levels deep) are read, never through symbolic links or outside it. Each file says whether it defines the token or component, whether its value (or the component's layer structure) is the same as here, and its uses with nodeId, page, and path.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "folder": {
+     "type": "string",
+     "description": "Absolute path of a folder to search"
+    },
+    "token": {
+     "type": "string"
+    },
+    "component": {
+     "type": "string"
+    },
+    "limit": {
+     "type": "integer",
+     "minimum": 0,
+     "description": "Uses listed per file; default 20 (counts include all)"
+    }
+   },
+   "required": [
+    "folder"
+   ],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
+  }
+ },
+ {
   "name": "get_notes",
   "title": "메모 보기",
-  "description": "Lists review notes people left on layers or spots of the canvas (the document's `notes`). Each note has id, layer (layer id, empty for a canvas spot), layerName, author, text, date, status (open or resolved), page, and replies. Work through the open notes, then close each with resolve_note.",
+  "description": "Lists review notes people left on layers or spots of the canvas (the document's `notes`). Each note has id, layer (layer id, empty for a canvas spot), layerName, author, text, date, status (open or resolved), page, replies, and context with contextName when it is about a breakpoint or variant. Work through the open notes, then close each with resolve_note; answer a question with reply_note.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -374,7 +435,7 @@
  {
   "name": "add_note",
   "title": "메모 남기기",
-  "description": "Leaves a review note on a layer (layerId; `<instance id>::<layer id>` inside an instance) or on a spot of a canvas page (page, x, y). Use it to ask a person a question or to flag something you did not change.",
+  "description": "Leaves a review note on a layer (layerId; `<instance id>::<layer id>` inside an instance) or on a spot of a canvas page (page, x, y). context names a breakpoint or variant id when the note is about the layer in that state (the editor opens it there). Use it to ask a person a question or to flag something you did not change.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -397,6 +458,10 @@
     },
     "y": {
      "type": "number"
+    },
+    "context": {
+     "type": "string",
+     "description": "Breakpoint or variant id the note is about"
     }
    },
    "required": [
@@ -426,6 +491,31 @@
    "required": [
     "id",
     "reply"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "reply_note",
+  "title": "메모에 답글 달기",
+  "description": "Adds a reply to a note without closing it: answer a question, ask one back, or say what you will do. Use resolve_note instead once the note is handled.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "author": {
+     "type": "string",
+     "description": "Default AI"
+    }
+   },
+   "required": [
+    "id",
+    "text"
    ],
    "additionalProperties": false
   }
@@ -530,7 +620,7 @@
  {
   "name": "get_component_spec",
   "title": "컴포넌트 스펙 보기",
-  "description": "Returns the spec of a main component (id or name), read from the design: variant axes and values, variants and what each changes, properties (text, boolean, swap, slot) with defaults, parts, tokens each part is bound to, values written by hand, size and layout, states (pressed, disabled, hover, focus, selected, loading), behavior, and how many instances use it. format markdown gives the same as a document.",
+  "description": "Returns the spec of a main component (id or name), read from the design: variant axes and values, variants and what each changes, properties (text, boolean, swap, slot) with defaults, parts, tokens each part is bound to, values written by hand, size and layout, states (pressed, disabled, hover, focus, selected, loading), a checklist (contrast in every variant, pressed area, pressed and disabled states, token use; each ok, warn, fail, unknown, or n/a), behavior, and how many instances use it. format markdown or yaml gives the same as a document.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -541,7 +631,8 @@
      "type": "string",
      "enum": [
       "json",
-      "markdown"
+      "markdown",
+      "yaml"
      ]
     }
    },
@@ -557,7 +648,7 @@
  {
   "name": "make_spec_sheet",
   "title": "스펙 시트 만들기",
-  "description": "Puts a spec sheet frame for a main component on the canvas (id spec-<component id>): every variant as a real instance, then properties, size and layout, tokens, and states. Running it again replaces it. It is not a site page.",
+  "description": "Puts a spec sheet frame for a main component on the canvas (id spec-<component id>): every variant as a real instance, then properties, size and layout, tokens, states, and the checklist. Running it again replaces it. When the main component or its tokens change later, every edit tool makes the sheet again on its own, unless a person edited the sheet (then it says so and leaves it). It is not a site page.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -573,6 +664,28 @@
     "id"
    ],
    "additionalProperties": false
+  }
+ },
+ {
+  "name": "report_design_system",
+  "title": "디자인 시스템 현황",
+  "description": "Sums up the design system in one answer: tokens (total, by kind, used, unused), main components (used, unused, unused variants, layers copied from a component instead of used as an instance), token coverage of the whole design, error/warning/info counts of check_design, check_accessibility, and check_writing, and open notes. format text gives a few lines. It runs every check, so on a large design it takes a few seconds.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "type": "string",
+     "enum": [
+      "json",
+      "text"
+     ]
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  },
+  "annotations": {
+   "readOnlyHint": true
   }
  },
  {
