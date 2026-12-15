@@ -12,40 +12,6 @@ Michelangelo는 Figma처럼 캔버스에서 화면을 그리고, Framer처럼 �
 - 사람은 앱에서 마우스로 고치고, AI 에이전트는 디자인 파일을 직접 쓰거나 앱에 들어 있는 MCP 도구로 고칩니다.
 - 어느 쪽에서 고치든 앱이 바로 다시 읽어 화면에 보여 줍니다. 그래서 "AI가 시안을 만들고, 사람이 보면서 다듬는" 작업을 한 파일로 이어 갈 수 있습니다.
 
-## Michelangelo로 만든 작품
-
-아래 화면은 모두 Michelangelo 앱에서 실제 디자인 파일을 열어 찍은 것입니다.
-
-### 김연경 — 배구 감독 게임
-
-다시 일어서려는 배구팀 "원더독스"의 감독이 되어 선수 여덟 명과 시즌을 치르는 게임입니다. 오프닝 만화, 팀 고르기, 선수단, 경기 중 필살기 컷인까지 눌러 볼 수 있는 화면과 디자인 시스템, 캐릭터, 스토리보드를 한 파일에 담았습니다.
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/kim-1-cutin.png" alt="김연경: 경기 중 필살기 컷인 화면"><br><sub>경기 중 필살기 컷인</sub></td>
-    <td width="50%"><img src="docs/images/kim-4-roster.png" alt="김연경: 선수단 8명 중 선발 6명을 고르는 화면"><br><sub>선수단 · 8명 중 선발 6명</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/kim-2-characters.png" alt="김연경: 원더독스 선수 8명의 앞뒤 모습과 능력치 시트"><br><sub>캐릭터 시트 · 앞뒤 모습과 능력치</sub></td>
-    <td width="50%"><img src="docs/images/kim-3-storyboard.png" alt="김연경: 오프닝 4컷 스토리보드"><br><sub>스토리보드 · 오프닝 4컷</sub></td>
-  </tr>
-</table>
-
-### 청춘야구 — 야구 육성 게임
-
-운동장에서 우연히 야구와 엮인 초보가 야구부를 거쳐 프로나 사회인 야구로 자기만의 야구를 찾아가는 모바일 육성 게임입니다. 인트로와 메뉴, 마을 지도, 타석 승부, 팀 제안 같은 화면과 컴포넌트, 나이별 캐릭터, 장면별 스토리보드를 그렸습니다.
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/cc-1-cover.png" alt="청춘야구: 디자인 파일 표지"><br><sub>표지</sub></td>
-    <td width="50%"><img src="docs/images/cc-2-screens.png" alt="청춘야구: 마을 지도, 타석 승부, 필살기 컷인, 팀 제안 화면"><br><sub>마을 지도 · 타석 승부 · 필살기 컷인 · 팀 제안</sub></td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/cc-3-outfits.png" alt="청춘야구: 주인공의 나이별 옷차림 시트"><br><sub>캐릭터 · 주인공 나이 × 옷</sub></td>
-    <td width="50%"><img src="docs/images/cc-4-storyboard.png" alt="청춘야구: 장면별 스토리보드와 선택지 흐름"><br><sub>스토리보드 · 장면과 선택지 흐름</sub></td>
-  </tr>
-</table>
-
 ## 주요 기능
 
 ### 시작 화면
