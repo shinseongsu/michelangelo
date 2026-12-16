@@ -442,11 +442,11 @@ Versions of the design live in `design/.history/` next to page.json, not in it. 
 
 ## Code connection
 
-A main component can name the code component it stands for, so `get_code` turns a layer or frame into React (TSX) that uses it:
+A main component can name the code component it stands for, so `get_code` turns a layer or frame into code that uses it:
 
 ```json
 "code": {
-  "package": "@acme/ui", "import": "Button", "component": "Button",
+  "package": "@acme/ui", "import": "Button", "component": "Button", "source": "src/components/Button.tsx",
   "props": {
     "Size": { "prop": "size", "map": { "Small": "sm", "Large": "lg" } },
     "Label": { "prop": "children" },
@@ -456,9 +456,20 @@ A main component can name the code component it stands for, so `get_code` turns 
 }
 ```
 
-- `props` is keyed by the main's property names. A variant value goes through `map` (values without an entry stay as they are), text becomes a string prop, a boolean a boolean prop, a swap the JSX of the swapped component, and a slot its content; `"prop": "children"` puts it between the tags. `fixed` props are always written. `import` is the named export (`"default": true` imports the default export), and `component` the JSX tag (`Dialog.Root`), which defaults to `import`.
+- `props` is keyed by the main's property names. A variant value goes through `map` (values without an entry stay as they are; a map value may be `true`/`false` for a boolean prop), text becomes a string prop, a boolean a boolean prop, a swap the JSX of the swapped component, and a slot its content; `"prop": "children"` puts it between the tags. `fixed` props are always written. `import` is the named export (`"default": true` imports the default export), and `component` the JSX tag (`Dialog.Root`), which defaults to `import`. `source` is the code component's file (relative to the project), read by `check_code_props` and the editor's 코드와 맞춰 보기.
 - Only main components have `code`; `validate` reports other places as errors and warns about property names or values the component does not have, and design properties without a code prop.
-- `get_code({ nodeId })` writes connected instances as their code components with imports, and everything else as the exported site draws it (a `div` with the same inline style). An instance of a component without `code`, a media layer, and an embedded image get `TODO` comments. Design values stay `var(--token-*)`; use the exported site's `:root` rules with the code.
+
+### Getting code
+
+- `get_code({ nodeId })` writes React (TSX) with inline styles: connected instances as their code components with imports, everything else as the exported site draws it (a `div` with the same inline style). An instance of a component without `code`, a media layer, and an embedded image get `TODO` comments. Design values stay `var(--token-*)`.
+- `target: "vue" | "svelte" | "html"`, or `styles: "css"` for React, writes files with CSS classes instead: a class per layer (named after the layer, `screen__title`), `tokens.css` with the design values and their mode rules, a page's breakpoints as media queries, `hover`/`press` effects and hover variants as `:hover`/`:active` rules with their transitions, links as `<a>` (overlay links as buttons with a TODO), and variant interactions of instances (`tap`, `press`, `mouseEnter`, `mouseLeave`) as a state variable with event handlers; something you tap becomes a `<button>`. Vue writes a single-file component (`<script setup lang="ts">`, named slots `<template #icon>`), Svelte 5 uses `$props()`, `$state`, and snippets, and HTML writes a page with its CSS file (connected components are drawn, with a comment).
+- `component: true` on a main component writes the component itself: properties become typed props (variant values as a string union with the main's values as defaults, text as strings, booleans as conditions, swaps and slots as content with the design's content as fallback), each variant becomes a rule under data attributes (`.button[data-size="Large"][data-state="Default"]`), and a variant property with Hover, Pressed, Focused values also follows `:hover`, `:active`, `:focus-visible` from its first value. `hoverVariant` becomes `:hover` rules, a main's own `interactions` (tap, press, mouse enter/leave with `to` values) a state variable that starts at the prop, and a pressable component a `<button>` (with `disabled` from a Disabled state). For `html` it is a custom element (shadow DOM, variant and boolean props as attributes, text and content props as named slots) with a demo page of every variant.
+- `dir` writes the files into that folder of the project instead of only returning them.
+
+### Code to design
+
+- `check_code_props({ nodeId?, source?, dir? })` reads the code component's props from its source (a React function component's props type, `forwardRef`/`FC` generics, Vue `defineProps<…>()` with `withDefaults`, Svelte `$props()` or `export let`; local `interface`/`type`, `extends`, `&`, `Omit`, `Pick`, `Partial`) and lists problems (a mapped prop the code lacks, a variant value not in the code's union, a mismatched kind, a required prop the design never sets) and notes (code props and values the design does not cover). Types from other files (such as `ButtonHTMLAttributes`) are not read; props that may come from them are reported as unknown, not missing.
+- `import_code_component({ source, component?, package?, nodeId?, page? })` makes a main component from those props: string unions become variant properties (one variant per value, styled by you afterwards), booleans boolean properties on a placeholder layer (state-like names such as `disabled` become a `false`/`true` variant property mapped to booleans), string props and text `children` text layers with text properties, and content props (`ReactNode`, `Snippet`) slot frames; events and numbers are left out. It fills `code` with the mapping and `source`. For a main already connected to that import (or `nodeId`) it adds only new props and values and lists props the code no longer has, without removing anything.
 
 ## Rules
 
