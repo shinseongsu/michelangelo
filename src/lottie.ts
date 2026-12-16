@@ -3,15 +3,16 @@
  *
  * Layout, colors, and text positions are measured from the canvas DOM, so the result matches what the editor draws
  * (stacks, hug sizes, instances, and wrapping included). Motion comes from the layers' `appear`, `loop`, and
- * `textEffect`, sampled frame by frame with the same curves the site uses (springs included) and then thinned out.
+ * `textEffect`, sampled frame by frame with the same curves the site uses (springs included) and then thinned out;
+ * that part is the Rust core's (src-tauri/wasm/src/ops/lottie.rs).
  *
  * - frame → precomp (clips to its size), with its fill and border as a shape layer under its children
  * - rectangle / ellipse → shape layer (solid or linear-gradient fill, border as stroke, corner radius)
  * - text, image, video and Rive frames → image layers rendered at 2x, so they need no fonts or players
  */
-import type { Appear, DesignNode, MotionValues, Transition } from './doc';
+import { rust } from './core';
+import type { DesignNode } from './doc';
 import { nodeElement } from './dom';
-import { appearFrom, cleanValues, easePoints, springSamples } from './motion';
 
 export interface LottieOptions {
   fps: number;
@@ -30,193 +31,39 @@ type LottieJson = Record<string, any>;
 type Json = Record<string, any>;
 
 const RASTER = 2;
-const TAIL = 400;
 const MAX_MS = 60_000;
 
-// ---------- curves ----------
+// ---------- motion (the Rust core: src-tauri/wasm/src/ops/lottie.rs) ----------
 
-/** Progress 0..1 (springs may overshoot) of a transition at `u` = elapsed / duration. */
-interface Curve {
-  duration: number;
-  delay: number;
-  at: (u: number) => number;
-}
+/** What the motion rules read of a layer. */
+type MotionPart = Pick<DesignNode, 'id' | 'name' | 'type' | 'appear' | 'textEffect' | 'loop' | 'ticker' | 'interactions'> & {
+  machine?: boolean;
+  hoverState?: boolean;
+  hidden?: boolean;
+  children?: MotionPart[];
+};
 
-function cubicBezier([x1, y1, x2, y2]: [number, number, number, number]) {
-  const bx = (s: number) => 3 * x1 * s * (1 - s) ** 2 + 3 * x2 * s * s * (1 - s) + s ** 3;
-  const by = (s: number) => 3 * y1 * s * (1 - s) ** 2 + 3 * y2 * s * s * (1 - s) + s ** 3;
-  return (x: number) => {
-    if (x <= 0) return 0;
-    if (x >= 1) return 1;
-    let lo = 0,
-      hi = 1,
-      s = x;
-    for (let i = 0; i < 40; i++) {
-      s = (lo + hi) / 2;
-      if (bx(s) < x) lo = s;
-      else hi = s;
-    }
-    return by(s);
-  };
-}
-
-function curve(t: Transition | undefined, fallback: Transition): Curve {
-  const tr = t && typeof t === 'object' ? t : fallback;
-  const delay = Math.max(0, Number.isFinite(tr.delay) ? tr.delay! : 0);
-  if (tr.type === 'instant') return { duration: 0, delay, at: () => 1 };
-  if (tr.type === 'ease') {
-    const f = cubicBezier(easePoints(tr.ease));
-    return { duration: Math.max(0, Number.isFinite(tr.duration) ? tr.duration! : 300), delay, at: f };
-  }
-  const { seconds, values } = springSamples(tr, 240);
+function motionPart(n: DesignNode, deep = false): MotionPart {
   return {
-    duration: Math.round(seconds * 1000),
-    delay,
-    at: (u) => {
-      if (u <= 0) return 0;
-      if (u >= 1) return 1;
-      const i = u * (values.length - 1);
-      const k = Math.floor(i);
-      return values[k] + (values[k + 1] - values[k]) * (i - k);
-    },
+    id: n.id,
+    name: n.name,
+    type: n.type,
+    appear: n.appear,
+    textEffect: n.textEffect,
+    loop: n.loop,
+    ticker: n.ticker,
+    interactions: n.interactions,
+    machine: n.machine ? true : undefined,
+    hoverState: n.hoverState ? true : undefined,
+    hidden: n.hidden,
+    children: deep ? n.children?.map((c) => motionPart(c, true)) : undefined,
   };
 }
 
-const SPRING: Transition = { type: 'spring', stiffness: 400, damping: 30, mass: 1 };
-
-function appearCurve(a: Appear): Curve {
-  if (a.transition) {
-    const c = curve(a.transition, SPRING);
-    return a.delay !== undefined && a.transition.delay === undefined ? { ...c, delay: Math.max(0, a.delay) } : c;
-  }
-  return curve({ type: 'ease', ease: [0.2, 0.7, 0.2, 1], duration: a.duration ?? 600, delay: a.delay ?? 0 }, SPRING);
-}
-
-// ---------- motion of one layer ----------
-
-interface Pose {
-  opacity: number;
-  x: number;
-  y: number;
-  scale: number;
-  rotate: number;
-  skew: number;
-}
-const REST: Pose = { opacity: 1, x: 0, y: 0, scale: 1, rotate: 0, skew: 0 };
-const toPose = (v: MotionValues): Pose => ({
-  opacity: v.opacity ?? 1,
-  x: v.x ?? 0,
-  y: v.y ?? 0,
-  scale: v.scale ?? 1,
-  rotate: v.rotate ?? 0,
-  skew: v.skew ?? 0,
-});
-const lerp = (a: Pose, b: Pose, p: number): Pose => ({
-  opacity: a.opacity + (b.opacity - a.opacity) * p,
-  x: a.x + (b.x - a.x) * p,
-  y: a.y + (b.y - a.y) * p,
-  scale: a.scale + (b.scale - a.scale) * p,
-  rotate: a.rotate + (b.rotate - a.rotate) * p,
-  skew: a.skew + (b.skew - a.skew) * p,
-});
-/** Appear and loop run together, as in the site: offsets add, opacity and scale multiply. */
-const combine = (a: Pose, b: Pose): Pose => ({
-  opacity: a.opacity * b.opacity,
-  x: a.x + b.x,
-  y: a.y + b.y,
-  scale: a.scale * b.scale,
-  rotate: a.rotate + b.rotate,
-  skew: a.skew + b.skew,
-});
-
-interface Motion {
-  at: (ms: number) => Pose;
-  end: number;
-  cycle?: { start: number; length: number };
-}
-
-function motionOf(node: DesignNode, warn: (m: string) => void): Motion | null {
-  const parts: Motion[] = [];
-  const name = node.name ?? node.id;
-  const check3d = (v: MotionValues) => {
-    if (v.rotateX || v.rotateY) warn(`${name}: 3D 회전(rotateX/rotateY)은 Lottie에서 빠집니다`);
-  };
-
-  const startFrom = (from: MotionValues, c: Curve) => {
-    check3d(from);
-    const pose = toPose(from);
-    parts.push({ end: c.delay + c.duration, at: (ms) => (ms <= c.delay ? pose : lerp(pose, REST, c.at(c.duration ? (ms - c.delay) / c.duration : 1))) });
-  };
-  if (node.appear && !['scrollDown', 'scrollUp'].includes(node.appear.trigger)) {
-    startFrom(appearFrom(node.appear), appearCurve(node.appear));
-    if (node.appear.trigger !== 'load') warn(`${name}: 스크롤 등장 효과는 처음부터 재생됩니다`);
-  }
-  if (node.textEffect && node.type === 'text') {
-    const t = node.textEffect;
-    startFrom(t.initial ? cleanValues(t.initial) : { opacity: 0, y: 12 }, curve(t.transition, SPRING));
-    warn(`${name}: 글자 효과는 글자별이 아니라 레이어 전체로 재생됩니다`);
-  }
-  if (node.loop?.to) {
-    const to = cleanValues(node.loop.to);
-    check3d(to);
-    const c = curve(node.loop.transition, { type: 'ease', ease: 'easeInOut', duration: 1000 });
-    const length = c.duration || 1000;
-    const mirror = node.loop.type === 'mirror';
-    const target = toPose(to);
-    parts.push({
-      end: c.delay + length * (mirror ? 2 : 1),
-      cycle: { start: c.delay, length: length * (mirror ? 2 : 1) },
-      at: (ms) => {
-        if (ms <= c.delay) return REST;
-        const n = (ms - c.delay) / length;
-        const i = Math.floor(n);
-        const u = n - i;
-        return lerp(REST, target, c.at(mirror && i % 2 === 1 ? 1 - u : u));
-      },
-    });
-  }
-  if (node.ticker) warn(`${name}: 티커는 Lottie에서 빠집니다`);
-  if (node.machine || node.interactions?.length || node.hoverState) warn(`${name}: 탭·호버·딜레이 베리언트 인터랙션은 Lottie에서 빠집니다`);
-  if (!parts.length) return null;
-  return {
-    end: Math.max(...parts.map((p) => p.end)),
-    cycle: parts.find((p) => p.cycle)?.cycle,
-    at: (ms) => parts.reduce((pose, p) => combine(pose, p.at(ms)), REST),
-  };
-}
-
-// ---------- keyframes ----------
+/** A layer that does not move. */
+const STILL: MotionPart = { id: '', type: 'frame' };
 
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
-
-/** Frame-by-frame values thinned to the keyframes needed to stay within `eps` (Ramer–Douglas–Peucker). */
-function animated(values: number[][], eps: number): Json {
-  const same = values.every((v) => v.every((x, k) => Math.abs(x - values[0][k]) < 1e-6));
-  if (same) return { a: 0, k: values[0].length === 1 ? r3(values[0][0]) : values[0].map(r3) };
-  const keep = new Set<number>([0, values.length - 1]);
-  const stack: [number, number][] = [[0, values.length - 1]];
-  while (stack.length) {
-    const [a, b] = stack.pop()!;
-    let worst = -1,
-      at = -1;
-    for (let i = a + 1; i < b; i++) {
-      const p = (i - a) / (b - a);
-      const d = Math.max(...values[i].map((x, k) => Math.abs(x - (values[a][k] + (values[b][k] - values[a][k]) * p))));
-      if (d > worst) {
-        worst = d;
-        at = i;
-      }
-    }
-    if (worst > eps) {
-      keep.add(at);
-      stack.push([a, at], [at, b]);
-    }
-  }
-  const frames = [...keep].sort((x, y) => x - y);
-  const dims = values[0].length;
-  const ease = () => ({ i: { x: Array(dims).fill(1), y: Array(dims).fill(1) }, o: { x: Array(dims).fill(0), y: Array(dims).fill(0) } });
-  return { a: 1, k: frames.map((f, j) => (j < frames.length - 1 ? { t: f, s: values[f].map(r3), ...ease() } : { t: f, s: values[f].map(r3) })) };
-}
 
 // ---------- colors and fills ----------
 
@@ -506,41 +353,11 @@ interface Box {
   h: number;
 }
 
-function transform(box: Box, opacity: number, motion: Motion | null, ctx: Ctx): Json {
-  const cx = box.x + box.w / 2,
-    cy = box.y + box.h / 2;
-  const sample = (fn: (p: Pose) => number[]) => {
-    const out: number[][] = [];
-    for (let f = 0; f <= ctx.frames; f++) out.push(fn(motion ? motion.at((f / ctx.fps) * 1000) : REST));
-    return out;
-  };
-  return {
-    o: animated(
-      sample((p) => [Math.max(0, Math.min(1, p.opacity * opacity)) * 100]),
-      0.2,
-    ),
-    r: animated(
-      sample((p) => [p.rotate]),
-      0.05,
-    ),
-    p: animated(
-      sample((p) => [cx + p.x, cy + p.y, 0]),
-      0.05,
-    ),
-    a: { a: 0, k: [r3(box.w / 2), r3(box.h / 2), 0] },
-    s: animated(
-      sample((p) => [p.scale * 100, p.scale * 100, 100]),
-      0.05,
-    ),
-    sk: animated(
-      sample((p) => [p.skew]),
-      0.05,
-    ),
-    sa: { a: 0, k: 0 },
-  };
-}
+/** A layer's Lottie transform over the animation's frames. */
+const transform = (box: Box, opacity: number, motion: MotionPart, ctx: Ctx): Json =>
+  rust('lottie_transform', { node: motion, box, opacity, fps: ctx.fps, frames: ctx.frames });
 
-function baseLayer(node: DesignNode, ty: number, box: Box, opacity: number, motion: Motion | null, ctx: Ctx, ind: number): Json {
+function baseLayer(node: DesignNode, ty: number, box: Box, opacity: number, motion: MotionPart, ctx: Ctx, ind: number): Json {
   return { ddd: 0, ind, ty, nm: node.name ?? node.id, sr: 1, ks: transform(box, opacity, motion, ctx), ao: 0, ip: 0, op: ctx.frames + 1, st: 0, bm: 0 };
 }
 
@@ -558,7 +375,8 @@ async function layersFor(node: DesignNode, el: HTMLElement, box: Box, ctx: Ctx, 
   const name = node.name ?? node.id;
   const cs = getComputedStyle(el);
   const opacity = Number.isFinite(parseFloat(cs.opacity)) ? parseFloat(cs.opacity) : 1;
-  const motion = motionOf(node, ctx.warn);
+  const motion = motionPart(node);
+  for (const w of rust<string[]>('lottie_motion_warnings', { node: motion })) ctx.warn(w);
   if (cs.transform && cs.transform !== 'none') ctx.warn(`${name}: 디자인에 넣은 transform 스타일은 빠집니다`);
 
   if (node.type === 'frame' || node.type === 'instance' || node.children?.length) {
@@ -568,7 +386,7 @@ async function layersFor(node: DesignNode, el: HTMLElement, box: Box, ctx: Ctx, 
     // The frame's own fill and border go under its children.
     const shapes = paint(el, node, box.w, box.h, ctx);
     const inner: Json[] = shapes.length
-      ? [{ ...baseLayer({ ...node, name: `${name} 배경` }, 4, { x: m, y: m, w: box.w, h: box.h }, 1, null, ctx, ind()), shapes }]
+      ? [{ ...baseLayer({ ...node, name: `${name} 배경` }, 4, { x: m, y: m, w: box.w, h: box.h }, 1, STILL, ctx, ind()), shapes }]
       : [];
     for (const child of children) {
       const cel = el.querySelector<HTMLElement>(`:scope > [data-node-id="${CSS.escape(child.id)}"]`);
@@ -669,23 +487,7 @@ async function layersFor(node: DesignNode, el: HTMLElement, box: Box, ctx: Ctx, 
 }
 
 /** The length the motion of `node` and its layers needs, in ms. */
-export function motionLength(node: DesignNode): number {
-  let end = 0,
-    cycleEnd = 0;
-  const visit = (n: DesignNode) => {
-    if (n.hidden) return;
-    const m = motionOf(n, () => {});
-    if (m) {
-      end = Math.max(end, m.end);
-      if (m.cycle) cycleEnd = Math.max(cycleEnd, m.cycle.start + m.cycle.length);
-    }
-    n.children?.forEach(visit);
-  };
-  visit(node);
-  if (!end) return 1000;
-  // Loops get at least one full cycle, so the animation can repeat without a jump.
-  return Math.min(MAX_MS, Math.max(end + (cycleEnd ? 0 : TAIL), cycleEnd));
-}
+export const motionLength = (node: DesignNode): number => rust('lottie_motion_length', { node: motionPart(node, true) });
 
 /** Converts the frame `node` (a resolved view node shown on the canvas) to Lottie JSON. */
 export async function frameToLottie(node: DesignNode, options: LottieOptions, drawn?: HTMLElement): Promise<LottieResult> {
