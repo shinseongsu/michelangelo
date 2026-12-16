@@ -443,7 +443,8 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
   }, [doc]);
   // MICHELANGELO_OPEN (or ?open= in the browser) opens the 메모 or 디자인 시스템 panel once, for scripted screenshots:
   // `notes`, `notes:<note id>`, `system:<report|tokens|components|unused>[:<token or component id>]`, `layer:<layer id>[:<zoom>]`,
-  // `history[:<version id>[:<frame id>]]`, or `code:<layer id>` (opens its React code).
+  // `history[:<version id>[:<frame id>]]`, `code:<layer id>[:<zoom>[:<framework>[:component|css]]]` (opens its code),
+  // or `codecheck:<main id>` (checks it against its code source).
   const openStarted = useRef(false);
   useEffect(() => {
     if (!doc || openStarted.current) return;
@@ -464,9 +465,11 @@ export function App({ workspaceName }: { workspaceName?: string } = {}) {
         if (a) setSelection([a]);
         setBranchMerge(b || undefined);
         setSide('branches');
-      } else if (panel === 'code' && a) {
+      } else if ((panel === 'code' || panel === 'codecheck') && a) {
         reveal({ nodeId: a, zoom: Number(b) || undefined });
-        window.setTimeout(() => window.dispatchEvent(new CustomEvent('michelangelo:code', { detail: a })), 600);
+        // `code:<id>[:<zoom>[:<react|vue|svelte|html>[:component|css]]]`, or `codecheck:<id>` (코드와 맞춰 보기).
+        const detail = panel === 'code' ? [a, c ?? '', d ?? ''].join('|') : a;
+        window.setTimeout(() => window.dispatchEvent(new CustomEvent(`michelangelo:${panel}`, { detail })), 600);
       } else if (panel === 'system' && ['report', 'tokens', 'components', 'unused'].includes(a)) {
         setSystemTab(a as SystemTab);
         setSystemStart(b || undefined);

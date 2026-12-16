@@ -366,8 +366,10 @@ export interface CodeConnection {
   import?: string;
   component?: string;
   default?: boolean;
-  props?: Record<string, { prop: string; map?: Record<string, string> }>;
+  props?: Record<string, { prop: string; map?: Record<string, unknown> }>;
   fixed?: Record<string, unknown>;
+  /** The code component's source file, relative to the project (for 코드와 맞춰 보기). */
+  source?: string;
 }
 
 export interface DesignDoc {

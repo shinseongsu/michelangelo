@@ -90,6 +90,27 @@ export function SystemPanel({ doc, tab, setTab, currentPage, startWith, onCommit
     onReveal({ nodeId: made.frame.id, page: made.frame.page });
   };
 
+  /** 코드에서 가져오기: a main component made from a code component's props, or new props added to the one connected to it. */
+  const importCode = async () => {
+    if (!transport.pickSource) return;
+    setError('');
+    try {
+      const file = await transport.pickSource();
+      if (!file) return;
+      const made = await ask<{ doc: DesignDoc; message: string }>('code_import', { text: file.text, path: file.path, page: currentPage });
+      if (!made) return;
+      onCommit(made.doc);
+      onNotice(made.message.split('\n')[0]);
+      const main = mainComponents(made.doc).find((m) => m.code?.source === file.path);
+      if (main) {
+        onReveal({ nodeId: main.id, page: main.page });
+        void look(main.id, 'components', made.doc);
+      }
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+
   const stale = Boolean(usage && usage.doc !== doc);
   const usages: Usage[] = usage?.key === picked ? usage.result.usages : [];
 
@@ -284,7 +305,19 @@ export function SystemPanel({ doc, tab, setTab, currentPage, startWith, onCommit
         ))}
       {tab === 'components' && (
         <>
-          <input className="system-filter" placeholder={`컴포넌트 ${mains.length}개에서 찾기`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <div className="system-row">
+            <input className="system-filter" placeholder={`컴포넌트 ${mains.length}개에서 찾기`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+            {transport.pickSource && (
+              <button
+                className="wide-btn"
+                disabled={busy}
+                title="코드 컴포넌트 파일(.tsx·.vue·.svelte)의 props로 메인 컴포넌트를 만들어요"
+                onClick={() => void importCode()}
+              >
+                코드에서 가져오기
+              </button>
+            )}
+          </div>
           <ul className="system-list">
             {mains
               .filter((m) => !q || (m.name ?? '').toLowerCase().includes(q) || m.id.toLowerCase().includes(q) || m.id === picked)

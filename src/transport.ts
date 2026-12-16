@@ -4,6 +4,18 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { CheckKind, CheckReport, FixResult } from './checks';
 import type { DesignDoc } from './doc';
 
+/** A code component's source as read by the app: path relative to the project when inside it. */
+export interface SourceFile {
+  path: string;
+  text: string;
+}
+
+/** One generated code file. */
+export interface CodeFile {
+  path: string;
+  text: string;
+}
+
 export interface LoadResult {
   doc?: DesignDoc;
   errors: string[];
@@ -36,6 +48,12 @@ interface DesignTransport {
   externalUsages?(folder: string, query: { token?: string; component?: string }): Promise<unknown>;
   /** Asks for a folder; null when the person cancels (desktop app only). */
   chooseFolder?(title: string): Promise<string | null>;
+  /** Asks for a code component's source file and reads it; null when the person cancels (desktop app only). */
+  pickSource?(): Promise<SourceFile | null>;
+  /** Reads a source file named by a code connection, relative to the project (desktop app only). */
+  readSource?(path: string): Promise<SourceFile>;
+  /** Asks for a folder and writes generated code files into it; null when the person cancels (desktop app only). */
+  saveCodeFiles?(files: CodeFile[]): Promise<string | null>;
   /** Sends the answer to an MCP `check_site` request back to the server (desktop app only). */
   siteCheckDone?(id: string, answer: { report?: unknown; error?: string }): Promise<void>;
   onUpdate(handler: (payload: UpdatePayload) => void): () => void;
@@ -175,6 +193,9 @@ const tauri: DesignTransport = {
   library: (doc, op, args) => invoke('design_library', new TextEncoder().encode(JSON.stringify({ ...args, doc, op }))),
   externalUsages: (folder, query) => invoke('design_external_usages', { folder, token: query.token ?? null, component: query.component ?? null }),
   chooseFolder: (title) => invoke<string | null>('choose_folder', { title }),
+  pickSource: () => invoke<SourceFile | null>('code_source_pick'),
+  readSource: (path) => invoke<SourceFile>('code_source_read', { path }),
+  saveCodeFiles: (files) => invoke<string | null>('code_files_save', { files }),
   siteCheckDone: (id, answer) => invoke('site_check_done', new TextEncoder().encode(JSON.stringify({ id, ...answer }))),
   onUpdate: (handler) =>
     tauriListener<Parsed>('design:changed', ({ doc }) => {

@@ -361,3 +361,13 @@
 .spec-checklist .text-check-meta {
   display: block;
 }
+.system-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.system-row .wide-btn {
+  width: auto;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
