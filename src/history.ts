@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { lazy, reportLabels, rust } from './core';
 import type { DesignDoc } from './doc';
 
 /**
@@ -65,16 +66,9 @@ export interface ImageDiffSummary {
 export const versionDate = (v: Pick<Version, 'date'>) =>
   new Date(/^\d+$/.test(v.date) ? Number(v.date) : v.date).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-export const KIND_LABEL: Record<LayerChange['kind'], string> = { added: '추가', removed: '삭제', changed: '바뀜', moved: '이동' };
+export const KIND_LABEL: Record<LayerChange['kind'], string> = lazy(() => reportLabels().change as Record<LayerChange['kind'], string>);
 
 /** A value before or after a change, short enough for one line. */
-export function shortValue(v: unknown): string {
-  if (v === null || v === undefined) return '없음';
-  const s = typeof v === 'string' ? v : JSON.stringify(v);
-  return s.length > 60 ? `${s.slice(0, 60)}…` : s;
-}
+export const shortValue = (v: unknown): string => rust('short_value', { value: v });
 
-export const summaryLine = (r: CompareReport) =>
-  r.summary.added + r.summary.removed + r.summary.changed + r.summary.moved === 0 && !r.document?.length
-    ? '바뀐 것이 없어요'
-    : `추가 ${r.summary.added} · 삭제 ${r.summary.removed} · 바뀜 ${r.summary.changed} · 이동 ${r.summary.moved} (프레임 ${r.summary.frames}개)`;
+export const summaryLine = (r: CompareReport): string => rust('compare_line', { report: { summary: r.summary, document: r.document ?? [] } });

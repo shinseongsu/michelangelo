@@ -1,8 +1,9 @@
-import { ruleHelp } from './axeKo';
+import { reportLabels, rust } from './core';
 
 /**
  * 내보낸 사이트 점검 (check_site): the report shape and the pure parts of running axe-core on the
- * exported site. The run itself (siteRun.ts) needs a browser window; this file is what the tests pin.
+ * exported site. The run itself (siteRun.ts) needs a browser window; building the report and the Korean rule names are
+ * the Rust core's (src-tauri/wasm/src/ops/report.rs), which the tests pin.
  */
 
 export interface SiteNode {
@@ -33,17 +34,11 @@ export interface SiteReport {
   summary: { violations: number; elements: number; incomplete: number };
 }
 
-export const WCAG_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-
-/** Motion that starts layers hidden or moving; the check looks at the page at rest, so these are taken out. */
-const MOTION_ATTRS = ['data-appear', 'data-te', 'data-loop', 'data-st', 'data-ss', 'data-pt'];
+/** WCAG rule sets that run. */
+export const wcagTags = (): string[] => reportLabels().wcagTags;
 
 /** The exported HTML ready for checking: motion attributes removed and reduced motion on. */
-export function staticSite(html: string): string {
-  let out = html;
-  for (const a of MOTION_ATTRS) out = out.replace(new RegExp(` ${a}="[^"]*"`, 'g'), '');
-  return out.replace(/(<body[^>]*?) data-rm="[a-z]*"/, '$1 data-rm="always"');
-}
+export const staticSite = (html: string): string => rust('static_site', { html });
 
 interface AxeNode {
   target: unknown[];
@@ -67,40 +62,29 @@ export function addPage(
   layerOf: (target: string) => string | null,
   locale?: { rules?: Record<string, { help?: string }> } | null,
 ) {
+  const layers: Record<string, string> = {};
   for (const v of result.violations) {
-    let rule = report.violations.find((r) => r.rule === v.id);
-    if (!rule) {
-      rule = { rule: v.id, impact: v.impact ?? null, help: ruleHelp(v.id, v.help, locale), helpUrl: v.helpUrl, nodes: [] };
-      report.violations.push(rule);
-    }
     for (const n of v.nodes) {
       const target = typeof n.target[0] === 'string' ? n.target[0] : '';
-      rule.nodes.push({ nodeId: layerOf(target) ?? page.id, page: page.id, html: n.html.slice(0, 200), summary: (n.failureSummary ?? '').slice(0, 400) });
+      const layer = layerOf(target);
+      if (layer !== null) layers[target] = layer;
     }
   }
-  for (const i of result.incomplete) {
-    const known = report.incomplete.find((r) => r.rule === i.id);
-    if (known) known.count += i.nodes.length;
-    else report.incomplete.push({ rule: i.id, help: ruleHelp(i.id, i.help, locale), count: i.nodes.length });
-  }
-  const count = (list: AxeResult[]) => list.reduce((n, r) => n + r.nodes.length, 0);
-  report.pages.push({ id: page.id, name: page.name, violations: count(result.violations), incomplete: count(result.incomplete) });
-  report.summary = {
-    violations: report.violations.length,
-    elements: report.violations.reduce((n, r) => n + r.nodes.length, 0),
-    incomplete: report.incomplete.reduce((n, r) => n + r.count, 0),
-  };
+  const strip = (list: AxeResult[]) =>
+    list.map((r) => ({ ...r, nodes: r.nodes.map((n) => ({ target: n.target, html: n.html, failureSummary: n.failureSummary })) }));
+  const rules = locale?.rules && Object.fromEntries([...result.violations, ...result.incomplete].map((r) => [r.id, locale.rules![r.id]]).filter(([, v]) => v));
+  Object.assign(
+    report,
+    rust<SiteReport>('add_site_page', {
+      report,
+      page,
+      result: { violations: strip(result.violations), incomplete: strip(result.incomplete) },
+      layers,
+      locale: rules && { rules },
+    }),
+  );
 }
 
-export const emptyReport = (version: string): SiteReport => ({
-  engine: 'axe-core',
-  version,
-  tags: WCAG_TAGS,
-  pages: [],
-  violations: [],
-  incomplete: [],
-  summary: { violations: 0, elements: 0, incomplete: 0 },
-});
+export const emptyReport = (version: string): SiteReport => rust('empty_site_report', { version });
 
-const IMPACT: Record<string, string> = { critical: '심각', serious: '높음', moderate: '보통', minor: '낮음' };
-export const impactLabel = (impact: string | null) => (impact ? (IMPACT[impact] ?? impact) : '');
+export const impactLabel = (impact: string | null): string => rust('impact_label', { impact });

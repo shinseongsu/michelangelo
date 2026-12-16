@@ -1,3 +1,4 @@
+import { lazy, reportLabels, rust } from './core';
 import type { DesignDoc, DesignNode } from './doc';
 
 /**
@@ -70,13 +71,7 @@ export interface ChecklistItem {
   detail: string;
 }
 
-export const CHECK_STATUS: Record<ChecklistItem['status'], string> = {
-  ok: '통과',
-  warn: '확인 필요',
-  fail: '고칠 것',
-  unknown: '직접 확인',
-  'n/a': '해당 없음',
-};
+export const CHECK_STATUS: Record<ChecklistItem['status'], string> = lazy(() => reportLabels().checkStatus as Record<ChecklistItem['status'], string>);
 
 /** What `refresh_specs` did: sheets made again, and out-of-date sheets a person edited (left alone). */
 export interface RefreshResult {
@@ -166,25 +161,13 @@ export function mainComponents(doc: DesignDoc): DesignNode[] {
 }
 
 /** "3곳 · 홈 2, 설정 1" for a usage count with its pages. */
-export function usageLine(result: UsageResult): string {
-  if (!result.count) return '쓰는 곳이 없어요';
-  const pages = result.byPage.map((p) => `${p.name ?? '페이지'} ${p.count}`).join(', ');
-  return `${result.count}곳 · ${pages}`;
-}
+export const usageLine = (result: UsageResult): string => rust('usage_line', { result: { count: result.count, byPage: result.byPage } });
 
 /** What a change reaches, in one line. */
-export function impactLine(result: UsageResult): string | null {
-  const parts: string[] = [];
-  const comps = result.affected.components;
-  if (comps.length) parts.push(`컴포넌트 ${comps.length}개(${comps.map((c) => c.name).join(', ')})`);
-  const instances = result.affected.instances ?? result.affected.throughComponents ?? 0;
-  if (instances) parts.push(`그 인스턴스 ${instances}개`);
-  if (result.affected.tokens?.length) parts.push(`토큰 ${result.affected.tokens.map((t) => t.token).join(', ')}`);
-  return parts.length ? `바꾸면 함께 바뀌어요: ${parts.join(' · ')}` : null;
-}
+export const impactLine = (result: UsageResult): string | null => rust('impact_line', { result: { affected: result.affected } });
 
 /** Whether a token id is valid: letters, digits, `_`, and `-`. */
 export const validTokenId = (id: string) => /^[A-Za-z0-9_-]+$/.test(id);
 
 /** File name for a spec's Markdown. */
-export const specFileName = (spec: Pick<ComponentSpec, 'id'>) => `${spec.id.replace(/[^A-Za-z0-9_-]+/g, '-')}-spec.md`;
+export const specFileName = (spec: Pick<ComponentSpec, 'id'>): string => rust('spec_file_name', { id: spec.id });

@@ -1,7 +1,7 @@
 import { canvasPages } from './doc';
 import type { DesignDoc } from './doc';
 import { transport } from './transport';
-import { addPage, emptyReport, staticSite, WCAG_TAGS } from './siteReport';
+import { addPage, emptyReport, staticSite, wcagTags } from './siteReport';
 import type { SiteReport } from './siteReport';
 
 /**
@@ -54,7 +54,7 @@ export async function checkSite(doc: DesignDoc, only?: string | null, progress?:
     idoc.head.appendChild(script);
     const axe = win.axe;
     if (!axe) throw new Error('axe-core를 불러오지 못했어요');
-    // axe-core's own Korean messages (failure summaries); rule names also go through axeKo.ts, which covers the
+    // axe-core's own Korean messages (failure summaries); rule names also go through the Rust core's list (ops/report.rs), which covers the
     // rules ko.json lacks, so a result never shows English.
     axe.configure({ locale: korean });
     const report = emptyReport(axe.version);
@@ -81,7 +81,7 @@ export async function checkSite(doc: DesignDoc, only?: string | null, progress?:
       // A timer, not an animation frame: frames stop while the window is behind others, and an agent may ask then.
       await wait(60);
       const result = await Promise.race([
-        axe.run(page, { runOnly: { type: 'tag', values: WCAG_TAGS }, resultTypes: ['violations', 'incomplete'] }),
+        axe.run(page, { runOnly: { type: 'tag', values: wcagTags() }, resultTypes: ['violations', 'incomplete'] }),
         wait(120000).then(() => Promise.reject(new Error(`페이지 ${page.id}를 2분 안에 점검하지 못했어요`))),
       ]);
       const layerOf = (target: string) => {

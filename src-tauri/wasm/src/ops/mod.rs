@@ -6,6 +6,7 @@ mod components;
 mod layers;
 mod motion;
 mod notes;
+mod report;
 mod review;
 mod text_check;
 mod tokens;
@@ -13,7 +14,7 @@ pub(crate) mod tree;
 
 /// Runs `op` on `args`.
 pub fn run(op: &str, args: &Value) -> Result<Value, String> {
-    for run in [review::run, notes::run, tokens::run, components::run, motion::run, layers::run, text_check::run] {
+    for run in [review::run, notes::run, tokens::run, components::run, motion::run, layers::run, text_check::run, report::run] {
         if let Some(out) = run(op, args) {
             return out;
         }

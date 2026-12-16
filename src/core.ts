@@ -85,3 +85,30 @@ export function rustEdit<D, R extends { doc: D }>(doc: D, op: string, args: obje
   const out = rust<R>(op, { ...args, doc: lighten(doc, long) });
   return { ...out, doc: restore(out.doc, doc, long) as D };
 }
+
+/** A table the core holds (labels and the like), loaded on first use; reads like the plain object. */
+export function lazy<T extends object>(load: () => T): T {
+  let value: T | undefined;
+  const get = () => (value ??= load());
+  return new Proxy({} as T, {
+    get: (_, key) => Reflect.get(get(), key),
+    has: (_, key) => Reflect.has(get(), key),
+    ownKeys: () => Reflect.ownKeys(get()),
+    getOwnPropertyDescriptor: (_, key) => {
+      const d = Reflect.getOwnPropertyDescriptor(get(), key);
+      return d && { ...d, configurable: true };
+    },
+  });
+}
+
+interface Labels {
+  kind: Record<string, string>;
+  category: Record<string, string>;
+  rule: Record<string, string>;
+  checkStatus: Record<string, string>;
+  change: Record<string, string>;
+  wcagTags: string[];
+}
+let labels: Labels | undefined;
+/** Names the panels show for check kinds, rules, statuses, and changes (src-tauri/wasm/src/ops/report.rs). */
+export const reportLabels = (): Labels => (labels ??= rust<Labels>('report_labels', {}));
