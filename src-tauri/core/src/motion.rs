@@ -73,7 +73,11 @@ fn settle_time(omega: f64, zeta: f64) -> f64 {
 
 /// The spring's curve over its settle time, as 49 samples of progress (values may overshoot 1).
 fn spring_samples(t: &Map<String, Value>) -> (f64, Vec<f64>) {
-    let count = 48;
+    spring_samples_n(t, 48)
+}
+
+/// The spring's curve over its settle time, as `count + 1` samples of progress, and its length in seconds.
+pub fn spring_samples_n(t: &Map<String, Value>, count: usize) -> (f64, Vec<f64>) {
     let has = |k: &str| t.contains_key(k);
     let time_based = !has("stiffness") && !has("damping") && !has("mass") && (has("duration") || has("bounce"));
     let (omega, zeta) = if time_based {
@@ -87,6 +91,25 @@ fn spring_samples(t: &Map<String, Value>) -> (f64, Vec<f64>) {
     let seconds = settle_time(omega, zeta);
     let values = (0..=count).map(|i| if i == count { 1.0 } else { spring_at(omega, zeta, (seconds * i as f64) / count as f64) }).collect();
     (if time_based { num(t.get("duration"), 400.0) / 1000.0 } else { seconds }, values)
+}
+
+/// Points of a transition's curve for a small preview, x and y from 0 to 1 (y may overshoot).
+pub fn curve_preview(t: Option<&Value>) -> Vec<[f64; 2]> {
+    let tr = t.and_then(Value::as_object).cloned().unwrap_or_else(|| default_transition().as_object().cloned().unwrap_or_default());
+    match tr.get("type").and_then(Value::as_str) {
+        Some("instant") => vec![[0.0, 0.0], [0.0, 1.0], [1.0, 1.0]],
+        Some("ease") => {
+            let [x1, y1, x2, y2] = ease_points(tr.get("ease"));
+            (0..=32)
+                .map(|i| {
+                    let s = f64::from(i) / 32.0;
+                    let b = |a: f64, c: f64| 3.0 * a * s * (1.0 - s).powi(2) + 3.0 * c * s * s * (1.0 - s) + s.powi(3);
+                    [b(x1, x2), b(y1, y2)]
+                })
+                .collect()
+        }
+        _ => spring_samples_n(&tr, 40).1.into_iter().enumerate().map(|(i, v)| [i as f64 / 40.0, v]).collect(),
+    }
 }
 
 pub fn ease_points(ease: Option<&Value>) -> [f64; 4] {
@@ -109,7 +132,7 @@ fn bezier(p: [f64; 4]) -> String {
 }
 
 /// Framer's default: a spring.
-fn default_transition() -> Value {
+pub fn default_transition() -> Value {
     json!({ "type": "spring", "stiffness": 400, "damping": 30, "mass": 1 })
 }
 
@@ -183,7 +206,7 @@ pub fn transition_decl(items: &[(String, Timing)]) -> String {
 }
 
 /// Starting values of the appear presets; values set on the appear effect win.
-fn preset_values(name: &str) -> Option<Value> {
+pub fn preset_values(name: &str) -> Option<Value> {
     Some(match name {
         "fade" => json!({ "opacity": 0 }),
         "slideUp" => json!({ "opacity": 0, "y": 40 }),

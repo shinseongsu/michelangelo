@@ -1,3 +1,4 @@
+import { rust } from './core';
 import type { DesignNode, Media, NodeType } from './doc';
 
 /** Layers that play something: a video file, a Lottie animation (JSON), or a Rive file (.riv). */
@@ -29,36 +30,27 @@ export interface MediaOptions {
   animation?: string;
 }
 
-const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+/** Media rules only read how a source starts; the rest of an embedded file stays in the page. */
+const head = (s: string) => s.trim().slice(0, 64);
 
-/** A media layer's playback settings with their defaults filled in. */
+/** A media layer's playback settings with their defaults filled in (the core's `media::media_options`). */
 export function mediaOptions(node: Pick<DesignNode, 'type' | 'media'>): MediaOptions {
   const m: Media = node.media && typeof node.media === 'object' ? node.media : {};
-  const fit = (MEDIA_FITS as readonly string[]).includes(m.fit ?? '') ? m.fit! : node.type === 'video' ? 'cover' : 'contain';
-  const speed = typeof m.speed === 'number' && Number.isFinite(m.speed) && m.speed > 0 ? m.speed : 1;
-  const poster = str(m.poster);
-  return {
-    autoplay: m.autoplay !== false,
-    loop: m.loop !== false,
-    muted: m.muted !== false,
-    controls: m.controls === true,
-    fit,
-    speed,
-    poster: poster && /^(https?:|data:image\/)/i.test(poster) ? poster : undefined,
-    artboard: str(m.artboard),
-    stateMachine: str(m.stateMachine),
-    animation: str(m.animation),
-  };
+  const poster = typeof m.poster === 'string' ? m.poster : undefined;
+  const out = rust<Omit<MediaOptions, 'poster'> & { poster: boolean }>('media_options', {
+    node: { type: node.type, media: { ...m, poster: poster === undefined ? undefined : head(poster) } },
+  });
+  return { ...out, poster: out.poster ? poster!.trim() : undefined } as MediaOptions;
 }
 
 /** The layer's source if it is one its kind may use. */
 export function mediaSrc(node: Pick<DesignNode, 'type' | 'src'>): string | undefined {
   const src = node.src?.trim();
-  return src && isMedia(node.type) && MEDIA_SRC[node.type].test(src) ? src : undefined;
+  return src && isMedia(node.type) && rust<boolean>('media_src_ok', { type: node.type, src: head(src) }) ? src : undefined;
 }
 
 /** Lottie's SVG `preserveAspectRatio` for a fit. */
-export const lottieAspect = (fit: MediaOptions['fit']) => (fit === 'cover' ? 'xMidYMid slice' : fit === 'fill' ? 'none' : 'xMidYMid meet');
+export const lottieAspect = (fit: MediaOptions['fit']): string => rust('lottie_aspect', { fit });
 
 /** Reads a picked file as a `data:` URL stored under the MIME type its kind expects. */
 export function readFileAsSrc(file: File, kind: MediaType | 'image'): Promise<string> {

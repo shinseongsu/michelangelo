@@ -19,7 +19,7 @@ import type {
   Transition,
 } from './doc';
 import { AddButton, ColorField, NumberField, RemoveButton, Section } from './fields';
-import { APPEAR_PRESETS, curvePreview, DEFAULT_TRANSITION, EASE_NAMES, INTERACTION_TRIGGERS, PAGE_TRANSITIONS, PRESET_VALUES } from './motion';
+import { APPEAR_PRESETS, curvePreview, defaultTransition, EASE_NAMES, INTERACTION_TRIGGERS, PAGE_TRANSITIONS, presetValues } from './motion';
 import { overlayFrames, sitePages } from './render';
 import type { Store } from './useDesignDoc';
 
@@ -93,7 +93,7 @@ export function TransitionEditor({
 }) {
   const t = value;
   const kind = t?.type ?? (inherit ? '' : 'spring');
-  const set = (change: Partial<Transition>) => onChange(clean({ ...(t ?? DEFAULT_TRANSITION), ...change } as Transition));
+  const set = (change: Partial<Transition>) => onChange(clean({ ...(t ?? defaultTransition()), ...change } as Transition));
   const timeBased = t?.type === 'spring' && t.stiffness === undefined && t.damping === undefined && (t.duration !== undefined || t.bounce !== undefined);
   return (
     <div className="transition-editor">
@@ -104,7 +104,7 @@ export function TransitionEditor({
           onChange={(e) => {
             const v = e.target.value;
             if (!v) onChange(undefined);
-            else if (v === 'spring') onChange({ ...DEFAULT_TRANSITION });
+            else if (v === 'spring') onChange({ ...defaultTransition() });
             else if (v === 'ease') onChange({ type: 'ease', ease: 'easeOut', duration: 300 });
             else onChange({ type: 'instant' });
           }}
@@ -704,7 +704,7 @@ export function InteractionTab({ doc, store, node, rawNode, main, isPage, patch,
           appear ? (
             <RemoveButton label="등장 제거" onClick={() => patch({ appear: undefined })} />
           ) : (
-            <AddButton label="등장 추가" onClick={() => patch({ appear: { trigger: 'load', preset: 'fade', transition: { ...DEFAULT_TRANSITION } } })} />
+            <AddButton label="등장 추가" onClick={() => patch({ appear: { trigger: 'load', preset: 'fade', transition: { ...defaultTransition() } } })} />
           )
         }
       >
@@ -745,7 +745,7 @@ export function InteractionTab({ doc, store, node, rawNode, main, isPage, patch,
             <MotionFields
               label="등장"
               value={pick(appear)}
-              defaults={appear.preset ? PRESET_VALUES[appear.preset] : { opacity: 0 }}
+              defaults={appear.preset ? presetValues()[appear.preset] : { opacity: 0 }}
               onChange={(m) =>
                 patch({ appear: clean({ ...appear, opacity: undefined, x: undefined, y: undefined, scale: undefined, rotate: undefined, ...m }) })
               }
