@@ -80,7 +80,7 @@ impl Michelangelo {
                 return fail(format!("저장하지 못했습니다: {e}"));
             }
         }
-        if let Some((path, text)) = &outcome.file {
+        for (path, text) in outcome.file.iter().chain(outcome.files.iter()) {
             let target = resolve(&self.workspace, path);
             if let Some(parent) = target.parent() {
                 let _ = fs::create_dir_all(parent);
@@ -133,6 +133,37 @@ impl tools::Host for Host<'_> {
 
     fn read_text(&self, path: &str) -> Result<String, String> {
         fs::read_to_string(resolve(self.workspace, path)).map_err(|e| format!("{path}: {e}"))
+    }
+
+    fn list_files(&self, dir: &str) -> Result<Vec<String>, String> {
+        let root = resolve(self.workspace, dir);
+        if !root.is_dir() {
+            return Err(format!("{dir}: 폴더가 없습니다"));
+        }
+        let mut out = Vec::new();
+        let mut stack = vec![(root.clone(), 0usize)];
+        while let Some((at, depth)) = stack.pop() {
+            let Ok(entries) = fs::read_dir(&at) else { continue };
+            for e in entries.flatten() {
+                let path = e.path();
+                let name = e.file_name().to_string_lossy().into_owned();
+                if name.starts_with('.') || ["node_modules", "dist", "build", "target"].contains(&name.as_str()) {
+                    continue;
+                }
+                if path.is_dir() {
+                    if depth < 12 {
+                        stack.push((path, depth + 1));
+                    }
+                } else if [".tsx", ".ts", ".jsx", ".js", ".vue", ".svelte"].iter().any(|x| name.ends_with(x)) && !name.ends_with(".d.ts") {
+                    out.push(path.to_string_lossy().into_owned());
+                    if out.len() >= 20_000 {
+                        return Ok(out);
+                    }
+                }
+            }
+        }
+        out.sort();
+        Ok(out)
     }
 
     fn branches(&self) -> Option<&dyn michelangelo_core::review::branch::Branches> {
@@ -263,7 +294,9 @@ mod tests {
                 "get_reviews",
                 "export_tokens",
                 "import_tokens",
-                "get_code"
+                "get_code",
+                "check_code_props",
+                "import_code_component"
             ]
         );
         assert_eq!(server.call("get_guide", &json!({})).text, GUIDE);

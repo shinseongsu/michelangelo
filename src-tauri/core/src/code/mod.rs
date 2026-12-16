@@ -24,8 +24,15 @@
 //! the same inline style); an instance of a component without `code` gets a TODO comment, and
 //! media layers that need a player get a TODO in place.
 
+pub mod build;
+pub mod check;
+pub mod emit;
+pub mod import;
+pub mod ir;
+pub mod props;
 pub mod react;
 pub mod tools;
+pub mod unit;
 
 use serde_json::{Map, Value};
 
@@ -87,7 +94,7 @@ pub fn code_errors(doc: &Map<String, Value>) -> Vec<String> {
                 out.push(format!("{at}.import: 가져올 이름이어야 합니다 (예: \"Button\")"));
             }
         }
-        for key in ["package"] {
+        for key in ["package", "source"] {
             if code.get(key).is_some_and(|v| !v.as_str().is_some_and(|s| !s.trim().is_empty())) {
                 out.push(format!("{at}.{key}: 문자열이어야 합니다"));
             }
@@ -140,4 +147,55 @@ pub fn code_warnings(doc: &Map<String, Value>) -> Vec<String> {
         }
     }
     out
+}
+
+/// Frameworks `get_code` writes.
+pub const TARGETS: [&str; 4] = ["react", "vue", "svelte", "html"];
+
+/// Code for the layer `id`. React with inline styles is the first form (one TSX text, as before);
+/// every other form is a set of files with the styles in CSS classes, breakpoints as media queries,
+/// and hover, press, links, and variant interactions as CSS and event handlers. `component` writes
+/// a main component as a component of its own (props, variants, states) instead of a use of it.
+pub fn generate(doc: &Value, id: &str, target: &str, css: bool, component: bool) -> Result<Vec<ir::File>, String> {
+    if !TARGETS.contains(&target) {
+        return Err(format!("target은 {} 중 하나여야 합니다", TARGETS.join(", ")));
+    }
+    if target == "react" && !css && !component {
+        return Ok(vec![ir::File { path: format!("{}.tsx", react::function_name(&layer_label(doc, id)?)), text: react::react_code(doc, id)? }]);
+    }
+    let html = target == "html";
+    let unit = if component { unit::component(doc, id, html)? } else { unit::screen(doc, id, html)? };
+    Ok(match target {
+        "vue" => emit::vue(&unit),
+        "svelte" => emit::svelte(&unit),
+        "html" => emit::html(&unit, component),
+        _ => emit::react(&unit),
+    })
+}
+
+fn layer_label(doc: &Value, id: &str) -> Result<String, String> {
+    let nodes = doc.get("nodes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]);
+    let node = crate::doc::find_node(nodes, id).ok_or_else(|| format!("레이어 \"{id}\"을 찾을 수 없습니다"))?;
+    Ok(js::string(js::nullish(node.get("name")).or(node.get("id"))))
+}
+
+/// Files as one text: each starts with a `// 파일: <path>` line (`<!-- … -->` for markup).
+pub fn files_text(files: &[ir::File]) -> String {
+    if let [one] = files {
+        return one.text.clone();
+    }
+    files
+        .iter()
+        .map(|f| {
+            let line = if f.path.ends_with(".vue") || f.path.ends_with(".svelte") || f.path.ends_with(".html") {
+                format!("<!-- 파일: {} -->", f.path)
+            } else if f.path.ends_with(".css") {
+                format!("/* 파일: {} */", f.path)
+            } else {
+                format!("// 파일: {}", f.path)
+            };
+            format!("{line}\n{}", f.text)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }

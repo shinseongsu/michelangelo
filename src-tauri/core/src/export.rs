@@ -62,7 +62,7 @@ fn num(v: Option<&Value>, fallback: f64) -> f64 {
 }
 
 /// A URL with a prefix from `allowed` (case-insensitive), trimmed.
-fn safe_url(url: Option<&Value>, allowed: &[&str]) -> Option<String> {
+pub(crate) fn safe_url(url: Option<&Value>, allowed: &[&str]) -> Option<String> {
     let url = url?.as_str()?;
     let trimmed = js::trim(url);
     let lower = trimmed.to_ascii_lowercase();
@@ -126,7 +126,7 @@ fn effect_timing(h: &Value) -> Timing {
 
 /// Rules for a layer's hover and press effects and its transition. `scoped` is the timing of the
 /// variant changes the layer takes part in; the effects' own timings follow it.
-fn effect_rules(cls: &str, node: &Node, scoped: Option<&Timing>) -> Vec<String> {
+pub(crate) fn effect_rules(cls: &str, node: &Node, scoped: Option<&Timing>) -> Vec<String> {
     let mut rules = Vec::new();
     let mut items: Vec<(String, Timing)> = scoped.map(|t| vec![("all".to_string(), t.clone())]).unwrap_or_default();
     let effect = |key: &str| node.get(key).filter(|h| js::truthy(Some(h))).map(|h| (effect_decls(h), h));

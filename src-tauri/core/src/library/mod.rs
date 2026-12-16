@@ -155,7 +155,21 @@ pub fn run(doc: &Value, op: &str, args: &Value) -> Result<Value, String> {
             let (frame, replaced) = spec::sheet(doc, s("id").unwrap_or_default(), s("page"))?;
             Ok(json!({ "frame": frame, "replaced": replaced }))
         }
-        "code" => Ok(json!({ "code": crate::code::react::react_code(doc, s("id").unwrap_or_default())? })),
+        "code" => {
+            let id = s("id").unwrap_or_default();
+            let target = s("target").unwrap_or("react");
+            let css = s("styles") == Some("css");
+            let component = args.get("component").is_some_and(|c| c == true);
+            let files = crate::code::generate(doc, id, target, css, component)?;
+            let list: Vec<Value> = files.iter().map(|f| json!({ "path": f.path, "text": f.text })).collect();
+            Ok(json!({ "code": crate::code::files_text(&files), "files": list }))
+        }
+        "code_check" => crate::code::check::check_text(doc, s("id").unwrap_or_default(), s("text").unwrap_or_default(), s("path").unwrap_or_default()),
+        "code_import" => {
+            let mut d = doc.clone();
+            let message = crate::code::import::apply(&mut d, s("text").unwrap_or_default(), s("path").unwrap_or_default(), args)?;
+            Ok(json!({ "doc": d, "message": message }))
+        }
         "dtcg_export" => Ok(json!({ "text": format!("{}\n", js::stringify(&dtcg::export(doc), 2)) })),
         "dtcg_import" => {
             let file = crate::validate::parse_json(s("text").unwrap_or_default())?;

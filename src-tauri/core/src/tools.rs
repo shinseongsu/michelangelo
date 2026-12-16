@@ -41,6 +41,11 @@ pub trait Host {
     fn read_text(&self, _path: &str) -> Result<String, String> {
         Err("이 환경에서는 파일을 읽을 수 없습니다".into())
     }
+    /// Source files (`.tsx`, `.ts`, `.jsx`, `.js`, `.vue`, `.svelte`) under a folder the agent named,
+    /// as paths `read_text` takes; `node_modules` and hidden folders are left out.
+    fn list_files(&self, _dir: &str) -> Result<Vec<String>, String> {
+        Err("이 환경에서는 폴더를 읽을 수 없습니다".into())
+    }
     /// The project's design branches (`design/.branches`).
     fn branches(&self) -> Option<&dyn crate::review::branch::Branches> {
         None
@@ -68,6 +73,8 @@ pub struct Outcome {
     pub image: Option<Vec<u8>>,
     /// A file to write: path as the agent gave it (relative to the project) and its text (`export_tokens`).
     pub file: Option<(String, String)>,
+    /// More files to write the same way (`get_code` with `dir`).
+    pub files: Vec<(String, String)>,
 }
 
 pub(crate) fn ok(text: impl Into<String>) -> Outcome {
@@ -733,7 +740,7 @@ pub fn run_tool(name: &str, args: &Value, file_text: &str, ctx: &ToolContext) ->
         _ => crate::library::tools::run(name, &a, doc, errors, ctx.rules)
             .or_else(|| crate::review::tools::run(name, &a, doc, errors, file_text, ctx.history.map(|h| h as &dyn crate::review::History)))
             .or_else(|| crate::review::flow::run(name, &a, doc, errors, ctx.host.map(|h| h as &dyn Host)))
-            .or_else(|| crate::code::tools::run(name, &a, doc, errors))
+            .or_else(|| crate::code::tools::run(name, &a, doc, errors, ctx.host.map(|h| h as &dyn Host)))
             .unwrap_or_else(|| fail(format!("알 수 없는 도구: {name}"))),
     }
 }

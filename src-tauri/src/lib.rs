@@ -481,6 +481,79 @@ async fn design_library(current: State<'_, Current>, request: tauri::ipc::Reques
     Ok(tauri::ipc::Response::new(json))
 }
 
+/// Source files a code component can be read from.
+const SOURCE_EXTENSIONS: [&str; 6] = ["tsx", "ts", "jsx", "js", "vue", "svelte"];
+
+#[derive(serde::Serialize)]
+struct SourceFile {
+    /// Relative to the project when the file is inside it.
+    path: String,
+    text: String,
+}
+
+/// Reads a code component's source: `path` relative to the open project, or absolute. Only source
+/// files (by extension) up to 2 MB are read.
+fn read_source(dir: &Path, path: &str) -> Result<SourceFile, String> {
+    let full = if Path::new(path).is_absolute() { PathBuf::from(path) } else { dir.join(path) };
+    let ext = full.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if !SOURCE_EXTENSIONS.contains(&ext.as_str()) {
+        return Err(format!("{path}: 코드 파일(.tsx, .ts, .jsx, .js, .vue, .svelte)만 읽습니다"));
+    }
+    let size = std::fs::metadata(&full).map_err(|e| format!("{path}: {e}"))?.len();
+    if size > 2 * 1024 * 1024 {
+        return Err(format!("{path}: 파일이 너무 큽니다"));
+    }
+    let text = std::fs::read_to_string(&full).map_err(|e| format!("{path}: {e}"))?;
+    let shown = full.strip_prefix(dir).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| full.to_string_lossy().into_owned());
+    Ok(SourceFile { path: shown, text })
+}
+
+/// Reads the source file a code connection names (`code.source`).
+#[tauri::command]
+fn code_source_read(current: State<Current>, path: String) -> Result<SourceFile, String> {
+    read_source(&current.dir(), &path)
+}
+
+/// Asks for a code component's source file and reads it; `None` when the person cancels.
+#[tauri::command]
+async fn code_source_pick(app: AppHandle) -> Result<Option<SourceFile>, String> {
+    let dir = app.state::<Current>().dir();
+    let mut dialog = app.dialog().file().set_directory(&dir).set_title("코드 컴포넌트 파일 고르기").add_filter("코드", &SOURCE_EXTENSIONS);
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win);
+    }
+    let Some(picked) = dialog.blocking_pick_file() else { return Ok(None) };
+    let path = picked.into_path().map_err(|e| e.to_string())?;
+    read_source(&dir, &path.to_string_lossy()).map(Some)
+}
+
+#[derive(serde::Deserialize)]
+struct CodeFile {
+    path: String,
+    text: String,
+}
+
+/// Asks for a folder and writes generated code files into it (plain names only); `None` when the person cancels.
+#[tauri::command]
+async fn code_files_save(app: AppHandle, files: Vec<CodeFile>) -> Result<Option<String>, String> {
+    let dir = app.state::<Current>().dir();
+    let mut dialog = app.dialog().file().set_directory(&dir).set_title("코드 파일을 저장할 폴더");
+    if let Some(win) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&win);
+    }
+    let Some(picked) = dialog.blocking_pick_folder() else { return Ok(None) };
+    let folder = picked.into_path().map_err(|e| e.to_string())?;
+    for f in &files {
+        if f.path.is_empty() || f.path.contains(['/', '\\']) || f.path.starts_with('.') {
+            return Err(format!("{}: 파일 이름이 올바르지 않습니다", f.path));
+        }
+    }
+    for f in &files {
+        std::fs::write(folder.join(&f.path), &f.text).map_err(|e| format!("{}: {e}", f.path))?;
+    }
+    Ok(Some(folder.to_string_lossy().into_owned()))
+}
+
 /// The editor's answer to a `check_site` request (`{"id", "report"}` or `{"id", "error"}` as the raw
 /// request body), written where the MCP server waits for it.
 #[tauri::command]
@@ -737,6 +810,10 @@ fn create_window(app: &AppHandle) -> tauri::Result<()> {
         .inner_size(1500.0, 900.0)
         .min_inner_size(900.0, 600.0)
         .background_color(tauri::window::Color(0x1e, 0x1e, 0x1e, 0xff))
+        // AI agents drive the app through MCP while the person works in another app: the site check,
+        // version pictures, and layer navigation run timers in the window, which WebKit would
+        // otherwise slow down or stop while the window is hidden behind others (macOS 14+).
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)
         // Only the app itself is ever shown: links never navigate the window or open new ones.
         .on_navigation(allowed_navigation)
         .on_new_window(|_url, _features| NewWindowResponse::Deny);
@@ -769,6 +846,9 @@ pub fn run() {
             design_fix,
             design_library,
             design_external_usages,
+            code_source_read,
+            code_source_pick,
+            code_files_save,
             site_check_done,
             site_check_take,
             choose_folder,

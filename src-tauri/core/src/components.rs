@@ -48,7 +48,7 @@ fn fill(main: &Map<String, Value>, values: Option<&Value>) -> Values {
 }
 
 /// Variant id (`None` for the main) with its full combination, in canvas order.
-fn set_entries(main: &Map<String, Value>) -> Vec<(State, Values)> {
+pub(crate) fn set_entries(main: &Map<String, Value>) -> Vec<(State, Values)> {
     let mut out = vec![(None, main_values(main))];
     for v in variants(main) {
         out.push((v.get("id").map(|id| js::string(Some(id))), fill(main, v.get("values"))));
@@ -63,7 +63,7 @@ pub fn states_with(main: &Map<String, Value>, some: &Values) -> Vec<State> {
 }
 
 /// The variant showing `wanted`, or the closest one (most matching properties, earliest first).
-fn match_variant(main: &Map<String, Value>, wanted: &Values) -> (State, bool) {
+pub(crate) fn match_variant(main: &Map<String, Value>, wanted: &Values) -> (State, bool) {
     let target = fill(main, Some(&Value::Object(wanted.clone())));
     let mut best: (State, i64) = (None, -1);
     for (id, values) in set_entries(main) {
@@ -94,7 +94,7 @@ pub fn shown_variant(main: &Map<String, Value>, inst: &Map<String, Value>) -> St
     match_variant(main, &wanted_values(main, inst)).0
 }
 
-fn merged(base: Values, change: Option<&Value>) -> Values {
+pub(crate) fn merged(base: Values, change: Option<&Value>) -> Values {
     let mut out = base;
     if let Some(change) = change.and_then(Value::as_object) {
         for (k, v) in js::entries(change) {
