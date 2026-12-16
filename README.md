@@ -142,3 +142,15 @@ Michelangelo는 Figma처럼 캔버스에서 화면을 그리고, Framer처럼 �
 ### 사이트로 내보내기
 
 - 맨 위 프레임 하나가 사이트의 한 페이지가 되어, 링크·모션·화면 크기별 레이아웃까지 담은 HTML 파일 하나로 내보냅니다.
+
+## 직접 빌드하기
+
+디자인 규칙은 Rust 핵심 코드(`src-tauri/core`) 한 곳에 있고, 앱·MCP 서버·편집 화면이 모두 이 코드를 씁니다. 편집 화면은 이 코드를 WebAssembly(`src-tauri/wasm`)로 불러 씁니다.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130 --locked   # src-tauri/Cargo.lock의 wasm-bindgen 버전
+npm install
+npm run tauri:dev     # 앱 실행 (npm run dev는 브라우저에서 design/page.json을 편집)
+npm run check         # 형식·린트·타입·테스트 전체
+```
