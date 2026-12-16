@@ -1,0 +1,2 @@
+# 테스트가 Rust 출력으로 써 넣는 기준 파일(MICHELANGELO_BLESS)
+src-tauri/core/tests/golden/** linguist-generated
