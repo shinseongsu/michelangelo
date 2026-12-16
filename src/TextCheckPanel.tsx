@@ -5,7 +5,7 @@ import type { DesignDoc } from './doc';
 import { findNode, findPath } from './doc';
 import { Icon } from './Icons';
 import { isComposite, resolveView } from './resolve';
-import { describeStress, displayName, lintTexts, measureTexts, modeStress, readLintConfig, RULE_IDS, RULES, rulesFor, scaleCollection } from './textCheck';
+import { describeStress, displayName, lintTexts, measureTexts, modeStress, readLintConfig, ruleIds, rulesFor, textRules, scaleCollection } from './textCheck';
 import { modeLabel } from './tokens';
 import type { RuleId, RuleSetting, Severity, StressOptions, TextLintConfig, TextProblem } from './textCheck';
 import './textCheck.css';
@@ -257,16 +257,16 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
           <h4>'{displayName(selected, selected.id)}' 레이어 규칙</h4>
           {(['max-lines', 'max-length'] as const).map((rule) => (
             <label key={rule} className="text-check-row">
-              <span>{RULES[rule].label}</span>
+              <span>{textRules()[rule].label}</span>
               <input
                 type="number"
                 min={rule === 'max-lines' ? 1 : 1}
                 placeholder={selectedRules[rule].severity === 'off' ? '문서 규칙: 끔' : `문서 규칙: ${selectedRules[rule].value}`}
                 value={typeof layerLint[rule] === 'number' ? String(layerLint[rule]) : ''}
                 onChange={(e) => onSetLayerRule(selected.id, rule, e.target.value === '' ? undefined : Math.max(1, Number(e.target.value)))}
-                aria-label={`이 레이어 ${RULES[rule].label}`}
+                aria-label={`이 레이어 ${textRules()[rule].label}`}
               />
-              <span className="muted">{RULES[rule].unit}</span>
+              <span className="muted">{textRules()[rule].unit}</span>
             </label>
           ))}
         </section>
@@ -277,37 +277,37 @@ export function TextCheckPanel({ doc, viewport, stress, setStress, selectedId, o
       </button>
       {showRules && (
         <section className="text-check-rules">
-          {RULE_IDS.map((id) => {
+          {ruleIds().map((id) => {
             const setting = config.rules[id] ?? 'off';
-            const [severity, value] = Array.isArray(setting) ? setting : [setting, RULES[id].defaultValue];
+            const [severity, value] = Array.isArray(setting) ? setting : [setting, textRules()[id].defaultValue];
             return (
               <div key={id} className="text-check-rule">
                 <div>
-                  <b>{RULES[id].label}</b> <code>{id}</code>
-                  <p>{RULES[id].description}</p>
+                  <b>{textRules()[id].label}</b> <code>{id}</code>
+                  <p>{textRules()[id].description}</p>
                 </div>
-                <div className="segmented" role="group" aria-label={`${RULES[id].label} 단계`}>
+                <div className="segmented" role="group" aria-label={`${textRules()[id].label} 단계`}>
                   {(['off', 'warn', 'error'] as Severity[]).map((s) => (
                     <button
                       key={s}
                       className={severity === s ? 'active' : ''}
                       aria-pressed={severity === s}
-                      onClick={() => setRule(id, RULES[id].unit ? [s, value ?? RULES[id].defaultValue ?? 1] : s)}
+                      onClick={() => setRule(id, textRules()[id].unit ? [s, value ?? textRules()[id].defaultValue ?? 1] : s)}
                     >
                       {SEVERITY_LABEL[s]}
                     </button>
                   ))}
                 </div>
-                {RULES[id].unit && (
+                {textRules()[id].unit && (
                   <label className="text-check-value">
                     <input
                       type="number"
                       min={1}
                       value={value ?? ''}
-                      aria-label={`${RULES[id].label} 값`}
+                      aria-label={`${textRules()[id].label} 값`}
                       onChange={(e) => setRule(id, [severity, Math.max(1, Number(e.target.value) || 1)])}
                     />
-                    {RULES[id].unit}
+                    {textRules()[id].unit}
                   </label>
                 )}
               </div>
