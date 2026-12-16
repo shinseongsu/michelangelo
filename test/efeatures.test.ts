@@ -1,5 +1,6 @@
 // E 묶음 in the editor: extended collections, viewport-width modes, the 글자 배율 mode in 문구 점검, Korean axe-core
 // rule names, and the merge of a branch review into the hash that review marks use.
+import './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDoc } from '../src/doc';

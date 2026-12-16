@@ -2,6 +2,7 @@ import '@fontsource-variable/inter';
 import { Profiler, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { initCore } from './core';
 import { Launcher } from './Launcher';
 import { onRender } from './perf';
 import { isDesktop, onMenu, workspace } from './workspace';
@@ -35,4 +36,5 @@ function Root() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Root />);
+// The Rust core runs the design rules, so it loads before anything is drawn.
+void initCore().then(() => createRoot(document.getElementById('root')!).render(<Root />));

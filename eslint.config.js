@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-export default tseslint.config({ ignores: ['dist', 'node_modules', 'src-tauri'] }, js.configs.recommended, ...tseslint.configs.recommended, {
+export default tseslint.config({ ignores: ['dist', 'node_modules', 'src-tauri', 'src/wasm'] }, js.configs.recommended, ...tseslint.configs.recommended, {
   files: ['**/*.{ts,tsx,js,mjs}'],
   languageOptions: { globals: { ...globals.browser, ...globals.node } },
   plugins: { 'react-hooks': reactHooks },

@@ -2222,6 +2222,7 @@ dependencies = [
 name = "michelangelo-core"
 version = "0.1.0"
 dependencies = [
+ "js-sys",
  "png",
  "serde",
  "serde_json",
@@ -2250,6 +2251,15 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "michelangelo-wasm"
+version = "0.1.0"
+dependencies = [
+ "michelangelo-core",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

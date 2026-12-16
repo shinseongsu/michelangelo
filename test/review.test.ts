@@ -1,4 +1,5 @@
 // Review marks: the editor's frame hash is the Rust core's (src-tauri/core/src/review/mod.rs pins the same value).
+import './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDoc } from '../src/doc';

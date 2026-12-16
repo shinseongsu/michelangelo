@@ -1,5 +1,6 @@
 // The canvas draws stacks with the editor's own `nodeCss`; these tests pin it to the same rules as
 // the Rust core's export (see src-tauri/core/tests).
+import './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDoc, DesignNode, Layout } from '../src/doc';

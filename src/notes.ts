@@ -1,13 +1,11 @@
+import { rust } from './core';
 import { canvasPages, nodesOnPage } from './doc';
 import type { DesignDoc, DesignNode } from './doc';
 
 /**
  * Review notes (메모) in the document's top-level `notes` list. The Rust core
- * (src-tauri/core/src/library/notes.rs) owns the format: it validates notes and runs the MCP tools
- * get_notes, add_note, and resolve_note. The editor adds, closes, and reopens notes here instead of
- * sending the whole document to the core for a one-line change; the result has the same shape
- * (the one the 11-22 build wrote, plus `resolvedAt`, `resolvedBy`, `page`, `x`, `y`), and
- * test/notes.test.ts pins it.
+ * (src-tauri/core/src/library/notes.rs) owns the format and the edits: the editor sends it only the
+ * `notes` list (as WebAssembly), the MCP server the whole document. test/notes.test.ts pins the shape.
  */
 export interface NoteReply {
   author: string;
@@ -44,15 +42,10 @@ export const notesOf = (doc: DesignDoc): Note[] => (doc as WithNotes).notes ?? N
 /** The time now as the core writes it: ISO 8601 in UTC without milliseconds. */
 export const nowIso = (date = new Date()) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 
-/** `note-<n>` with the next free number, as the core picks it. */
-export function nextNoteId(notes: Note[]): string {
-  const ids = new Set(notes.map((n) => n.id));
-  let n = notes.length + 1;
-  while (ids.has(`note-${n}`)) n++;
-  return `note-${n}`;
-}
-
 const withNotes = (doc: DesignDoc, notes: Note[]): DesignDoc => ({ ...doc, notes }) as WithNotes;
+
+/** Runs a note operation of the Rust core on the document's notes only. */
+const onNotes = (doc: DesignDoc, op: string, args: object, now = nowIso()) => withNotes(doc, rust<Note[]>(op, { notes: notesOf(doc), now, ...args }));
 
 /** Adds a note on a layer, or on a spot of a canvas page when `layer` is empty. */
 export function addNote(
@@ -60,43 +53,20 @@ export function addNote(
   input: { layer: string; text: string; author: string; page?: string; x?: number; y?: number; context?: string | null },
   now = nowIso(),
 ) {
-  const notes = notesOf(doc);
-  const id = nextNoteId(notes);
-  const note: Note = { id, layer: input.layer, author: input.author.trim() || '디자이너', text: input.text.trim(), date: now, resolved: false };
-  if (!input.layer) {
-    if (input.page) note.page = input.page;
-    note.x = Math.round(input.x ?? 0);
-    note.y = Math.round(input.y ?? 0);
-  }
-  if (input.context) note.context = input.context;
-  return { doc: withNotes(doc, [...notes, note]), id };
+  const out = rust<{ notes: Note[]; id: string }>('note_add', { notes: notesOf(doc), now, ...input, context: input.context ?? undefined });
+  return { doc: withNotes(doc, out.notes), id: out.id };
 }
 
-const change = (doc: DesignDoc, id: string, fn: (n: Note) => Note) =>
-  withNotes(
-    doc,
-    notesOf(doc).map((n) => (n.id === id ? fn(n) : n)),
-  );
-
-/** Closes a note; a non-empty reply (what was changed) is kept as a reply. */
+/** Closes a note; a non-empty reply (what was changed) is kept as a reply. An already closed note stays as it is. */
 export function resolveNote(doc: DesignDoc, id: string, author: string, reply = '', now = nowIso()): DesignDoc {
-  const who = author.trim() || '디자이너';
-  const text = reply.split(/\s+/).filter(Boolean).join(' ');
-  return change(doc, id, (n) => ({
-    ...n,
-    ...(text && { replies: [...(n.replies ?? []), { author: who, text, date: now }] }),
-    resolved: true,
-    resolvedAt: now,
-    resolvedBy: who,
-  }));
+  if (notesOf(doc).find((n) => n.id === id)?.resolved !== false) return doc;
+  return onNotes(doc, 'note_resolve', { id, author, reply }, now);
 }
 
 /** Adds a reply and leaves the note open, as the core's `reply_note` does. */
 export function replyNote(doc: DesignDoc, id: string, author: string, text: string, now = nowIso()): DesignDoc {
-  const body = text.trim();
-  if (!body) return doc;
-  const who = author.trim() || '디자이너';
-  return change(doc, id, (n) => ({ ...n, replies: [...(n.replies ?? []), { author: who, text: body, date: now }] }));
+  if (!text.trim()) return doc;
+  return onNotes(doc, 'note_reply', { id, author, text }, now);
 }
 
 /** "Phone 390" for a breakpoint, "Button · Size=Large" for a variant, or null when it is gone. */
@@ -138,19 +108,10 @@ export function newActivity(seen: Map<string, { replies: number }>, next: Design
 }
 
 /** Opens a closed note again. */
-export function reopenNote(doc: DesignDoc, id: string): DesignDoc {
-  return change(doc, id, (n) => {
-    const { resolvedAt: _at, resolvedBy: _by, ...rest } = n;
-    return { ...rest, resolved: false };
-  });
-}
+export const reopenNote = (doc: DesignDoc, id: string): DesignDoc => onNotes(doc, 'note_reopen', { id });
 
 /** Removes a note. */
-export const deleteNote = (doc: DesignDoc, id: string): DesignDoc =>
-  withNotes(
-    doc,
-    notesOf(doc).filter((n) => n.id !== id),
-  );
+export const deleteNote = (doc: DesignDoc, id: string): DesignDoc => onNotes(doc, 'note_remove', { id });
 
 /** The canvas page a note is on: its layer's page, else its own `page`, else the first page. */
 export function notePage(doc: DesignDoc, note: Note, topOf: Map<string, string>): string {

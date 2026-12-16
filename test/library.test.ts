@@ -1,4 +1,5 @@
 // The 디자인 시스템 panel's helpers, and generated frames staying out of the site.
+import './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDoc, DesignNode } from '../src/doc';

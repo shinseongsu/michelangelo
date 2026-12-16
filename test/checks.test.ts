@@ -1,4 +1,5 @@
 // How the 점검 panel shows the Rust core's reports, and the large-text results it borrows from 문구 점검.
+import './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { largeTextItems, pageName, percent, ruleCounts, showValue, summaryText, summaryTone } from '../src/checks';

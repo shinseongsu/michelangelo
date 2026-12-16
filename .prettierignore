@@ -6,3 +6,4 @@ docs
 guide
 *.md
 package-lock.json
+src/wasm

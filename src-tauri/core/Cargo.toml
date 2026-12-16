@@ -13,5 +13,9 @@ serde = { version = "1", features = ["derive"] }
 # unbounded_depth: deeply nested designs parse like they do in the browser.
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip", "unbounded_depth"] }
 
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# The page's clock and random numbers in the browser (MIT/Apache-2.0, part of wasm-bindgen).
+js-sys = "0.3"
+
 [lints]
 workspace = true

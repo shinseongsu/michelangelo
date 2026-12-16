@@ -47,7 +47,7 @@ impl Filter {
 
 /// The time now as ISO 8601 in UTC, such as `2026-12-13T01:02:03Z`.
 pub fn now_iso() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let secs = (crate::clock::now_ms() / 1000.0) as u64;
     iso_from_secs(secs)
 }
 
@@ -234,8 +234,7 @@ fn next_id(list: &[Value]) -> String {
 
 /// Adds a note and returns its id.
 pub fn add(doc: &mut Value, note: NewNote, now: &str) -> Result<String, String> {
-    let text = note.text.trim();
-    if text.is_empty() {
+    if note.text.trim().is_empty() {
         return Err("메모 내용이 비어 있습니다".into());
     }
     if note.layer.is_empty() && (note.x.is_none() || note.y.is_none()) {
@@ -256,6 +255,16 @@ pub fn add(doc: &mut Value, note: NewNote, now: &str) -> Result<String, String> 
         if context_name(doc, c).is_none() {
             return Err(format!("브레이크포인트나 베리언트 \"{c}\"을 찾을 수 없습니다"));
         }
+    }
+    add_unchecked(doc, note, now)
+}
+
+/// Adds a note without looking for its layer, page, or context in the document, so it works on a
+/// document that holds only its `notes` (the editor, which picked them on the canvas).
+pub fn add_unchecked(doc: &mut Value, note: NewNote, now: &str) -> Result<String, String> {
+    let text = note.text.trim();
+    if text.is_empty() {
+        return Err("메모 내용이 비어 있습니다".into());
     }
     let list = notes_mut(doc)?;
     let id = next_id(list);
@@ -318,6 +327,17 @@ pub fn reopen(doc: &mut Value, id: &str) -> Result<(), String> {
     note.insert("resolved".into(), json!(false));
     note.shift_remove("resolvedAt");
     note.shift_remove("resolvedBy");
+    Ok(())
+}
+
+/// Removes a note.
+pub fn remove(doc: &mut Value, id: &str) -> Result<(), String> {
+    let list = notes_mut(doc)?;
+    let before = list.len();
+    list.retain(|n| n.get("id").is_none_or(|x| x != id));
+    if list.len() == before {
+        return Err(format!("메모 \"{id}\"을 찾을 수 없습니다"));
+    }
     Ok(())
 }
 

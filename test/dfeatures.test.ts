@@ -1,5 +1,6 @@
 // Turning check rules off on a layer, note replies and contexts, what counts as new note activity,
 // spec sheets that follow their component, and the parts of the exported-site check that need no browser.
+import './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDoc } from '../src/doc';

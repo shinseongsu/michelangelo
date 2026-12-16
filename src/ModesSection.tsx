@@ -6,7 +6,7 @@ import {
   addExtension,
   freeModeName,
   pickExtension,
-  PRESETS,
+  modePresets,
   putCollection,
   removeCollection,
   removeExtension,
@@ -59,7 +59,7 @@ export function ModesSection({ doc, store }: { doc: DesignDoc; store: Store }) {
     commit(putCollection(store.get(), { ...c, modes: c.modes.filter((m) => m !== mode), media }));
   };
   const addCollection = (id: string) => {
-    const preset = PRESETS.find((p) => p.id === id);
+    const preset = modePresets().find((p) => p.id === id);
     const taken = new Set(collections.map((c) => c.id));
     let c: TokenCollection = preset ?? { id: 'set', name: '새 컬렉션', modes: ['default', 'other'] };
     for (let i = 2; taken.has(c.id); i++) c = { ...c, id: `${preset?.id ?? 'set'}-${i}`, name: `${c.name.replace(/ \d+$/, '')} ${i}` };
@@ -175,7 +175,7 @@ export function ModesSection({ doc, store }: { doc: DesignDoc; store: Store }) {
       ))}
       <select className="mode-select" aria-label="컬렉션 추가" value="" onChange={(e) => e.target.value && addCollection(e.target.value)}>
         <option value="">+ 컬렉션 추가</option>
-        {PRESETS.map((p) => (
+        {modePresets().map((p) => (
           <option key={p.id} value={p.id}>
             {p.name} ({p.modes.map(modeLabel).join(' / ')})
           </option>

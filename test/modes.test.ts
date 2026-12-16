@@ -1,4 +1,5 @@
 // Token collections and modes as the editor reads and edits them; the Rust core (modes.rs, token_modes.rs) follows the same rules.
+import './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDoc } from '../src/doc';

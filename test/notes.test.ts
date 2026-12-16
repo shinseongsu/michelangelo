@@ -1,8 +1,9 @@
 // Review notes the editor writes itself: the same shape the Rust core writes and checks (library/notes.rs).
+import './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDoc } from '../src/doc';
-import { addNote, deleteNote, layerPages, nextNoteId, notePage, notesOf, nowIso, reopenNote, resolveNote, when } from '../src/notes';
+import { addNote, deleteNote, layerPages, notePage, notesOf, nowIso, reopenNote, resolveNote, when } from '../src/notes';
 
 const doc = {
   version: 2,
@@ -41,7 +42,8 @@ test('add, close, reopen, and delete like the core', () => {
     notesOf(deleteNote(closed, 'note-1')).map((n) => n.id),
     ['note-2'],
   );
-  assert.equal(nextNoteId([{ id: 'note-2' }] as never), 'note-3');
+  const taken = { ...doc, notes: [{ id: 'note-2' }] } as never;
+  assert.equal(addNote(taken, { layer: 'title', text: '다음', author: '' }, 'T5').id, 'note-3');
 });
 
 test('pages, times, and dates', () => {

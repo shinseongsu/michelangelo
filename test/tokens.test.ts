@@ -1,4 +1,5 @@
 // Design values as the canvas uses them: CSS variables for the theme and numbers read through bindings.
+import './setup';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDoc } from '../src/doc';
