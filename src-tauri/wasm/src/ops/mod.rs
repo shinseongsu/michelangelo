@@ -2,13 +2,15 @@
 
 use serde_json::Value;
 
+mod components;
 mod notes;
 mod review;
 mod tokens;
+pub(crate) mod tree;
 
 /// Runs `op` on `args`.
 pub fn run(op: &str, args: &Value) -> Result<Value, String> {
-    for run in [review::run, notes::run, tokens::run] {
+    for run in [review::run, notes::run, tokens::run, components::run] {
         if let Some(out) = run(op, args) {
             return out;
         }

@@ -10,7 +10,7 @@ pub type Values = Map<String, Value>;
 /// `undefined` for the main itself, else a variant id.
 pub type State = Option<String>;
 
-fn variant_props(main: &Map<String, Value>) -> Vec<&Map<String, Value>> {
+pub fn variant_props(main: &Map<String, Value>) -> Vec<&Map<String, Value>> {
     main.get("props")
         .and_then(Value::as_array)
         .map(|p| p.iter().filter_map(Value::as_object).filter(|p| p.get("type").is_some_and(|t| t == "variant")).collect())
@@ -26,7 +26,7 @@ fn has_variant(main: &Map<String, Value>, id: &str) -> bool {
 }
 
 /// The main's own combination; a property it leaves out takes its first value.
-fn main_values(main: &Map<String, Value>) -> Values {
+pub fn main_values(main: &Map<String, Value>) -> Values {
     let mut out = Values::new();
     for p in variant_props(main) {
         let name = js::string(p.get("name"));
@@ -42,13 +42,13 @@ fn insert(out: &mut Values, key: String, value: Option<&Value>) {
 }
 
 /// A full combination: `values` with every property it leaves out taken from the main.
-fn fill(main: &Map<String, Value>, values: Option<&Value>) -> Values {
+pub fn fill(main: &Map<String, Value>, values: Option<&Value>) -> Values {
     let own = main_values(main);
     own.iter().map(|(k, v)| (k.clone(), js::nullish(values.and_then(|x| x.get(k))).cloned().unwrap_or_else(|| v.clone()))).collect()
 }
 
 /// Variant id (`None` for the main) with its full combination, in canvas order.
-pub(crate) fn set_entries(main: &Map<String, Value>) -> Vec<(State, Values)> {
+pub fn set_entries(main: &Map<String, Value>) -> Vec<(State, Values)> {
     let mut out = vec![(None, main_values(main))];
     for v in variants(main) {
         out.push((v.get("id").map(|id| js::string(Some(id))), fill(main, v.get("values"))));
@@ -63,7 +63,7 @@ pub fn states_with(main: &Map<String, Value>, some: &Values) -> Vec<State> {
 }
 
 /// The variant showing `wanted`, or the closest one (most matching properties, earliest first).
-pub(crate) fn match_variant(main: &Map<String, Value>, wanted: &Values) -> (State, bool) {
+pub fn match_variant(main: &Map<String, Value>, wanted: &Values) -> (State, bool) {
     let target = fill(main, Some(&Value::Object(wanted.clone())));
     let mut best: (State, i64) = (None, -1);
     for (id, values) in set_entries(main) {
@@ -76,7 +76,7 @@ pub(crate) fn match_variant(main: &Map<String, Value>, wanted: &Values) -> (Stat
 }
 
 /// The combination an instance asks for: its `values`, or those of the variant it names.
-fn wanted_values(main: &Map<String, Value>, inst: &Map<String, Value>) -> Values {
+pub fn wanted_values(main: &Map<String, Value>, inst: &Map<String, Value>) -> Values {
     if js::truthy(inst.get("values")) {
         return fill(main, inst.get("values"));
     }

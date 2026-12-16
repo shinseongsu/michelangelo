@@ -2,7 +2,7 @@ import { hoverTarget, reachableStates, removeVariant, setGrid, shownVariant, slo
 import { findNode, findPath, newId, parentOf, removeNodes, replaceNode, updateNodes } from './doc';
 import type { Breakpoint, ComponentVariant, DesignDoc, DesignNode, Layout, NodeOverride, VariantValues } from './doc';
 
-export { addVariant, removeVariant, VARIANT_PRESETS } from './components';
+export { addVariant, removeVariant, variantPresets } from './components';
 
 /**
  * Instance layers are shown with ids "<instance id>::<layer id>". Edits to them, and edits made

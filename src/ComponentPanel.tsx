@@ -9,7 +9,7 @@ import {
   matchVariant,
   moveValue,
   nestedInstance,
-  PROP_LABELS,
+  propLabels,
   removeProp,
   renameProp,
   renameValue,
@@ -126,7 +126,7 @@ export function BindButton({ ctx, layerId, type, label }: { ctx: PanelCtx; layer
   const bound = main.props?.find((p) => p.type === type && p.layer === layerId);
   if (bound) {
     return (
-      <span className="bound-chip" title={`${PROP_LABELS[type]} 속성에 연결됨`}>
+      <span className="bound-chip" title={`${propLabels()[type]} 속성에 연결됨`}>
         <span>
           {PROP_ICONS[type]} {bound.name}
         </span>
@@ -166,7 +166,7 @@ export function MainSection({ ctx, main, node }: { ctx: PanelCtx; main: DesignNo
   const propDef = (p: ComponentProp) => (
     <div key={p.id} className="prop-block">
       <div className="prop-def">
-        <span className="prop-icon" title={PROP_LABELS[p.type]}>
+        <span className="prop-icon" title={propLabels()[p.type]}>
           {PROP_ICONS[p.type]}
         </span>
         <CommitInput label="속성 이름" value={p.name} onCommit={(name) => apply(renameProp(store.get(), main.id, p.id, name))} />
@@ -266,7 +266,7 @@ export function MainSection({ ctx, main, node }: { ctx: PanelCtx; main: DesignNo
               }}
             >
               <span className="prop-icon">{PROP_ICONS[t]}</span>
-              {PROP_LABELS[t]}
+              {propLabels()[t]}
             </button>
           ))}
         </div>

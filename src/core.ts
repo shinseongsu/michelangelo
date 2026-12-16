@@ -26,3 +26,62 @@ export function rust<T>(op: string, args: unknown): T {
   if (out.error !== undefined) throw new Error(out.error);
   return out.ok as T;
 }
+
+/** Strings at least this long (pictures as data URIs, Lottie JSON) stay in the page; the core gets a short stand-in. */
+const LONG = 512;
+const STAND_IN = '\u0000long:';
+
+/** The value with long strings swapped for stand-ins, and the strings by stand-in number. */
+function lighten(value: unknown, long: string[]): unknown {
+  if (typeof value === 'string') {
+    if (value.length < LONG) return value;
+    long.push(value);
+    return STAND_IN + (long.length - 1);
+  }
+  if (Array.isArray(value)) return value.map((v) => lighten(v, long));
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = lighten(v, long);
+    return out;
+  }
+  return value;
+}
+
+/** `next` with stand-ins put back, reusing every part of `old` that is the same, so unchanged layers keep their identity. */
+function restore(next: unknown, old: unknown, long: string[]): unknown {
+  if (typeof next === 'string') {
+    const back = next.startsWith(STAND_IN) ? long[Number(next.slice(STAND_IN.length))] : next;
+    return back === old ? old : back;
+  }
+  if (Array.isArray(next)) {
+    const before = Array.isArray(old) ? old : [];
+    // Layers are matched by id when the list was reordered or changed in length.
+    const byId = new Map(before.map((o) => [o && typeof o === 'object' ? (o as { id?: unknown }).id : undefined, o]));
+    const out = next.map((v, i) => {
+      const id = v && typeof v === 'object' ? (v as { id?: unknown }).id : undefined;
+      return restore(v, id !== undefined && byId.has(id) ? byId.get(id) : before[i], long);
+    });
+    return out.length === before.length && out.every((v, i) => v === before[i]) ? old : out;
+  }
+  if (next && typeof next === 'object') {
+    const before = old && typeof old === 'object' && !Array.isArray(old) ? (old as Record<string, unknown>) : {};
+    const out: Record<string, unknown> = {};
+    let same = Object.keys(before).length === Object.keys(next).length;
+    for (const [k, v] of Object.entries(next)) {
+      out[k] = restore(v, before[k], long);
+      if (out[k] !== before[k]) same = false;
+    }
+    return same ? old : out;
+  }
+  return next === old ? old : next;
+}
+
+/**
+ * Runs an operation of the core that edits the whole document (`{ doc, … }` → `{ doc, … }`). Pictures and other long
+ * strings do not cross into the core, and what the core left as it was comes back as the same objects.
+ */
+export function rustEdit<D, R extends { doc: D }>(doc: D, op: string, args: object): R {
+  const long: string[] = [];
+  const out = rust<R>(op, { ...args, doc: lighten(doc, long) });
+  return { ...out, doc: restore(out.doc, doc, long) as D };
+}

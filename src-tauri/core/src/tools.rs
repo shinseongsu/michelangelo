@@ -321,7 +321,7 @@ fn check_args(schema: &Value, value: &Value, at: &str) -> Vec<String> {
 }
 
 /// `<prefix>-` and eight random base-36 characters, for layers sent without an id.
-fn random_id(prefix: &str) -> String {
+pub fn random_id(prefix: &str) -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let nanos = (crate::clock::now_ms() * 1_000_000.0) as u64;
     let mut x = nanos ^ COUNTER.fetch_add(0x9e37_79b9_7f4a_7c15, Ordering::Relaxed) ^ crate::clock::salt();
